@@ -124,6 +124,16 @@ func runMaintenance(ctx context.Context, store *storage.Store, cfg config.Server
 			logger.Error("metric maintenance failed", "error", err)
 		}
 	}
+	// Built here rather than as a migration: on an existing large database the
+	// index build reads the whole reports table, which must not block startup.
+	started := time.Now()
+	if created, err := store.EnsureMetricsIndex(ctx); err != nil {
+		if ctx.Err() == nil {
+			logger.Error("metrics index creation failed", "error", err)
+		}
+	} else if created {
+		logger.Info("metrics index created", "duration", time.Since(started).String())
+	}
 	run()
 	ticker := time.NewTicker(cfg.MaintenanceInterval)
 	defer ticker.Stop()

@@ -367,6 +367,30 @@ func downsample(points []HistoryPoint, maximum int) []HistoryPoint {
 	return result
 }
 
+// metricsIndex covers every metric-only query on reports (24 h charts, raw
+// history, maintenance). Without it those queries read the full report rows,
+// whose JSON payload is ~10 KB each; on a small host the page cache cannot hold
+// them, so the dashboard timed out reading them from disk.
+const metricsIndex = "idx_reports_agent_metrics"
+
+// EnsureMetricsIndex creates the covering metrics index if it is missing and
+// reports whether it had to be created. Building it on a large existing table
+// takes a while and holds the write lock, so it runs from the maintenance
+// goroutine, not from the startup migrations.
+func (s *Store) EnsureMetricsIndex(ctx context.Context) (bool, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master
+		WHERE type='index' AND name=?`, metricsIndex).Scan(&count); err != nil {
+		return false, err
+	}
+	if count > 0 {
+		return false, nil
+	}
+	_, err := s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS `+metricsIndex+`
+		ON reports(agent_id, measured_at, cpu_percent, memory_percent)`)
+	return err == nil, err
+}
+
 // maintenanceDeleteBatch bounds how many raw reports one DELETE statement
 // removes, so the SQLite write lock is held only briefly and agent reports
 // can be stored between batches.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -148,6 +149,51 @@ func TestMaintainDeletesInBatchesAndOnlyAggregatesCompleteHours(t *testing.T) {
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("aggregate %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestMetricsIndexCoversMetricQueries(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "metrics.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	created, err := store.EnsureMetricsIndex(ctx)
+	if err != nil || !created {
+		t.Fatalf("first EnsureMetricsIndex = %v, %v; want created", created, err)
+	}
+	created, err = store.EnsureMetricsIndex(ctx)
+	if err != nil || created {
+		t.Fatalf("second EnsureMetricsIndex = %v, %v; want no-op", created, err)
+	}
+	queries := map[string]string{
+		"chart buckets": `SELECT CAST(strftime('%s', measured_at) AS INTEGER) / 300 AS bucket,
+			MAX(cpu_percent), AVG(memory_percent), COUNT(*)
+			FROM reports WHERE agent_id='a' AND measured_at>='x' GROUP BY bucket`,
+		"raw history": `SELECT measured_at, cpu_percent, memory_percent
+			FROM reports WHERE agent_id='a' AND measured_at>='x' ORDER BY measured_at`,
+		"batch delete": `SELECT id FROM reports WHERE agent_id='a' AND measured_at<'x' LIMIT 500`,
+	}
+	for name, query := range queries {
+		rows, err := store.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, detail)
+		}
+		rows.Close()
+		joined := strings.Join(plan, "; ")
+		if !strings.Contains(joined, "COVERING INDEX "+metricsIndex) {
+			t.Errorf("%s does not use the covering metrics index: %s", name, joined)
 		}
 	}
 }
