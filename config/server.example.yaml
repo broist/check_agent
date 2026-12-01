@@ -36,7 +36,8 @@ maintenance_interval: 1h
 # in a separate IAM statement without the region condition (see README).
 # costs:
 #   enabled: true
-#   refresh_interval: 12h   # 3 billed requests (0.01 USD each) per refresh
+#   refresh_interval: 0     # 0 = only the "Frissítés most" button; e.g. 24h
+#                           # = daily (3 billed requests of 0.01 USD each)
 #   months: 12
 #   monthly_budget_usd: 0   # > 0: email when the forecast / spend reaches it
 # Security section alerts: pending security updates / reboot and CVE scan age.

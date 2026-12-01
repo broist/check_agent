@@ -57,7 +57,8 @@ func (s *Server) costsEnabled() bool {
 }
 
 func (s *Server) runCosts(ctx context.Context) {
-	if !s.costsEnabled() {
+	// refresh_interval 0: manual only, no background requests at all.
+	if !s.costsEnabled() || s.cfg.Costs.RefreshInterval <= 0 {
 		return
 	}
 	check := func() {
@@ -104,7 +105,7 @@ func (s *Server) refreshCosts(ctx context.Context, now time.Time, force bool) (i
 		if now.Sub(state.AttemptedAt) < costManualGap {
 			return 0, errCostsTooSoon
 		}
-	} else if !costRefreshDue(state, now, s.cfg.Costs.RefreshInterval) {
+	} else if s.cfg.Costs.RefreshInterval <= 0 || !costRefreshDue(state, now, s.cfg.Costs.RefreshInterval) {
 		return 0, errCostsNotDue
 	}
 

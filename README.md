@@ -164,9 +164,11 @@ closed months (the invoice's performance date) and the latest rate for the
 current month. Rates are stored, so past months do not change later.
 
 Every Cost Explorer request costs 0.01 USD. A refresh makes three (costs,
-usage types, forecast), every `costs.refresh_interval` (default 12h, ~1.8
+usage types, forecast), every `costs.refresh_interval` if set (e.g. 12h is ~1.8
 USD/month); the schedule is stored in the database so restarts and deploys
-do not cause extra requests. "Frissítés most" is limited to once per 15
+do not cause extra requests. The default `refresh_interval: 0` makes no
+background requests at all: data is only fetched with the page's button
+(and the budget check runs only then). "Frissítés most" is limited to once per 15
 minutes. With `costs.monthly_budget_usd` set, one email is sent per month when
 the forecast reaches the budget (warning) and one when the spend does
 (critical), to the dashboard's notification recipient.

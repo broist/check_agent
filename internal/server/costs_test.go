@@ -328,3 +328,33 @@ func TestFormatting(t *testing.T) {
 		}
 	}
 }
+
+func TestManualOnlyCostsNeverQueryInTheBackground(t *testing.T) {
+	app, _, cookie, _, fake := costServer(t, 0)
+	app.cfg.Costs.RefreshInterval = 0
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { app.runCosts(ctx); close(done) }()
+	select {
+	case <-done: // returns at once: no ticker, no request
+	case <-time.After(2 * time.Second):
+		t.Fatal("runCosts must not start a loop in manual mode")
+	}
+	cancel()
+	if _, err := app.refreshCosts(context.Background(), time.Now(), false); err != errCostsNotDue {
+		t.Fatalf("scheduled refresh in manual mode = %v", err)
+	}
+	if len(fake.calls) != 0 {
+		t.Fatalf("manual mode called AWS: %v", fake.calls)
+	}
+	page := getPage(app, cookie, "/koltsegek")
+	if !strings.Contains(page, "nyomd meg a „Frissítés most” gombot") || strings.Contains(page, "hamarosan lefut") {
+		t.Error("empty manual page must point to the button")
+	}
+	if _, err := app.refreshCosts(context.Background(), time.Now(), true); err != nil {
+		t.Fatal(err)
+	}
+	if page := getPage(app, cookie, "/koltsegek"); !strings.Contains(page, "Frissítés csak kézzel") || strings.Contains(page, "következő:") {
+		t.Error("footer must say manual only")
+	}
+}

@@ -25,6 +25,7 @@ type costsView struct {
 	Notice *pageNotice
 
 	Enabled        bool
+	Manual         bool // no scheduled refresh, button only
 	DisabledReason string
 	Empty          bool
 
@@ -122,7 +123,10 @@ type costMachines struct {
 type costMachine struct{ Name, Bundle, State, USD string }
 
 func (s *Server) costsView(ctx context.Context, now time.Time, selected string) (costsView, error) {
-	view := costsView{Enabled: s.costsEnabled(), Interval: formatHungarianDuration(s.cfg.Costs.RefreshInterval)}
+	view := costsView{Enabled: s.costsEnabled(), Manual: s.cfg.Costs.RefreshInterval <= 0}
+	if !view.Manual {
+		view.Interval = formatHungarianDuration(s.cfg.Costs.RefreshInterval)
+	}
 	if !view.Enabled {
 		view.DisabledReason = "Nincs beállítva AWS-kulcs (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY a server.env-ben)."
 		if !s.cfg.Costs.Enabled {
@@ -137,7 +141,7 @@ func (s *Server) costsView(ctx context.Context, now time.Time, selected string) 
 	if !state.SucceededAt.IsZero() {
 		view.Updated = clock(state.SucceededAt, now)
 	}
-	if !state.AttemptedAt.IsZero() {
+	if !state.AttemptedAt.IsZero() && !view.Manual {
 		next := state.AttemptedAt.Add(s.cfg.Costs.RefreshInterval)
 		if state.Error != "" {
 			next = state.AttemptedAt.Add(min(costRetryAfter, s.cfg.Costs.RefreshInterval))

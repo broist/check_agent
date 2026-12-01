@@ -16,7 +16,7 @@
 {{else}}
 {{if .Error}}<p class="notice bad cost-notice">{{.Error}}</p>{{end}}
 {{if .RateError}}<p class="notice warn cost-notice">Az MNB-árfolyam most nem frissült ({{.RateError}}); a korábban letöltött árfolyamokkal számol.</p>{{end}}
-{{if .Empty}}<section class="card cost-card"><h2>Még nincs költségadat</h2><p class="muted">{{if .Error}}Az első lekérdezés nem sikerült, a hibát fent látod.{{else}}Az első lekérdezés hamarosan lefut{{if .Next}} (legkésőbb {{.Next}}){{end}}.{{end}}</p></section>
+{{if .Empty}}<section class="card cost-card"><h2>Még nincs költségadat</h2><p class="muted">{{if .Error}}Az első lekérdezés nem sikerült, a hibát fent látod.{{else if .Manual}}Az adatok lekéréséhez nyomd meg a „Frissítés most” gombot (díjköteles, kb. 0,03 USD).{{else}}Az első lekérdezés hamarosan lefut{{if .Next}} (legkésőbb {{.Next}}){{end}}.{{end}}</p></section>
 {{else}}
 {{with .Selected}}
 <div class="cost-kpis">
@@ -55,6 +55,6 @@
 <div class="detail-row total"><strong>Futó gépek összesen</strong><span>{{.Total}} / hó{{if .TotalHUF}} · {{.TotalHUF}}{{end}}</span>{{if .HasActual}}<span class="muted">Lightsail-számla, {{.Month}}: {{.Actual}}</span>{{end}}</div>
 <p class="muted small">A csomagdíj nem tartalmazza a pillanatképek tárhelyét és a kereten felüli forgalmat; ezek a fenti bontásban külön sorként látszanak.</p>{{end}}</section>{{end}}
 
-<p class="muted small cost-foot">Forrás: AWS Cost Explorer (nem kedvezményezett, „unblended” költség) és az MNB hivatalos árfolyama. Frissítés {{.Interval}}ként{{if .Next}}, következő: {{.Next}}{{end}}. Eddigi díjköteles lekérdezések: {{.Requests}} db ≈ {{.RequestCost}}.</p>
+<p class="muted small cost-foot">Forrás: AWS Cost Explorer (nem kedvezményezett, „unblended” költség) és az MNB hivatalos árfolyama. {{if .Manual}}Frissítés csak kézzel, a „Frissítés most” gombbal{{if .Updated}} (utoljára {{.Updated}}){{end}}.{{else}}Frissítés {{.Interval}}ként{{if .Next}}, következő: {{.Next}}{{end}}.{{end}} Eddigi díjköteles lekérdezések: {{.Requests}} db ≈ {{.RequestCost}}.</p>
 {{end}}
 </main></body></html>{{end}}

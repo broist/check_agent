@@ -151,3 +151,12 @@ agent_tokens:
 	}
 	return path
 }
+
+func TestCostsRefreshIntervalManualOrBounded(t *testing.T) {
+	for interval, valid := range map[time.Duration]bool{0: true, 24 * time.Hour: true, time.Hour: false, -time.Hour: false, 200 * time.Hour: false} {
+		err := validateCosts(Costs{Enabled: true, RefreshInterval: interval, Months: 12})
+		if (err == nil) != valid {
+			t.Errorf("refresh_interval %v: err = %v", interval, err)
+		}
+	}
+}

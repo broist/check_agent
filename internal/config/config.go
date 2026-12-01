@@ -316,7 +316,7 @@ func LoadServer(path string) (Server, error) {
 		RebootRequiredGrace:     168 * time.Hour,
 		VulnerabilityScanMaxAge: 48 * time.Hour,
 		Lightsail:               Lightsail{Region: "eu-north-1", RefreshInterval: time.Hour},
-		Costs:                   Costs{Enabled: true, RefreshInterval: 12 * time.Hour, Months: 12},
+		Costs:                   Costs{Enabled: true, Months: 12},
 	}
 	if err := loadYAML(path, &cfg); err != nil {
 		return cfg, err
@@ -548,8 +548,9 @@ type Lightsail struct {
 }
 
 // Costs configures the AWS costs page. Every Cost Explorer request costs
-// 0.01 USD; one refresh makes three (costs per service, usage types,
-// forecast), so the default 12h interval is about 1.8 USD a month.
+// 0.01 USD and one refresh makes three (costs per service, usage types,
+// forecast). RefreshInterval 0 (the default) means manual refreshes only,
+// from the page's "Frissítés most" button; e.g. 24h is about 0.9 USD a month.
 type Costs struct {
 	Enabled         bool          `yaml:"enabled"`
 	RefreshInterval time.Duration `yaml:"refresh_interval"`
@@ -560,8 +561,8 @@ type Costs struct {
 }
 
 func validateCosts(costs Costs) error {
-	if costs.RefreshInterval < 4*time.Hour || costs.RefreshInterval > 7*24*time.Hour {
-		return errors.New("costs: refresh_interval must be between 4h and 168h")
+	if costs.RefreshInterval != 0 && (costs.RefreshInterval < 4*time.Hour || costs.RefreshInterval > 7*24*time.Hour) {
+		return errors.New("costs: refresh_interval must be 0 (manual only) or between 4h and 168h")
 	}
 	if costs.Months < 1 || costs.Months > 13 {
 		return errors.New("costs: months must be between 1 and 13")
