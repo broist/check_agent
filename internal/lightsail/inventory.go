@@ -20,6 +20,10 @@ type Machine struct {
 	TransferIn, TransferOut float64
 	TransferError           string
 	SnapshotError           string
+	// Automatic daily snapshots (only read when the add-on is enabled),
+	// newest first.
+	AutoSnapshots     []AutoSnapshotDetail
+	AutoSnapshotError string
 }
 
 // Inventory keeps the latest Lightsail inventory in memory. It is safe for
@@ -110,6 +114,15 @@ func (inv *Inventory) collect(ctx context.Context, now time.Time) ([]Machine, er
 			list := byInstance[instance.Name]
 			sort.Slice(list, func(i, j int) bool { return list[i].Created.After(list[j].Created.Time) })
 			machine.Snapshots = list
+		}
+		if addOn, ok := instance.AutoSnapshot(); ok && addOn.Status != "Disabled" {
+			auto, err := inv.client.GetAutoSnapshots(ctx, instance.Name)
+			if err != nil {
+				machine.AutoSnapshotError = shortError(err)
+			} else {
+				sort.Slice(auto, func(i, j int) bool { return auto[i].Date > auto[j].Date })
+				machine.AutoSnapshots = auto
+			}
 		}
 		in, out, err := inv.client.MonthTransferBytes(ctx, instance.Name, now)
 		if err != nil {

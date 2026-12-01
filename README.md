@@ -130,6 +130,7 @@ It is read hourly with read-only API calls and kept in memory only.
          "lightsail:GetInstances", "lightsail:GetInstance", "lightsail:GetBundles",
          "lightsail:GetBlueprints", "lightsail:GetStaticIps",
          "lightsail:GetInstancePortStates", "lightsail:GetInstanceSnapshots",
+         "lightsail:GetAutoSnapshots",
          "lightsail:GetInstanceMetricData"
        ],
        "Resource": "*",

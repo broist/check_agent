@@ -36,10 +36,12 @@ func TestDashboardShowsLightsailMachine(t *testing.T) {
 				"hardware":{"cpuCount":2,"ramSizeInGb":1,"disks":[{"sizeInGb":40,"isSystemDisk":true}]},
 				"networking":{"monthlyTransfer":{"gbPerMonthAllocated":2048},
 				"ports":[{"fromPort":443,"toPort":443,"protocol":"tcp","cidrs":["0.0.0.0/0"]}]},
-				"state":{"name":"running"}}]}`)
+				"state":{"name":"running"},"addOns":[{"name":"AutoSnapshot","status":"Enabled","snapshotTimeOfDay":"00:00"}]}]}`)
 		case "GetBundles":
 			_, _ = io.WriteString(w, `{"bundles":[{"bundleId":"micro_3_0","name":"Micro","price":7,
 				"cpuCount":2,"ramSizeInGb":1,"diskSizeInGb":40,"transferPerMonthInGb":2048}]}`)
+		case "GetAutoSnapshots":
+			_, _ = io.WriteString(w, `{"autoSnapshots":[{"date":"2026-11-30","status":"Success"}]}`)
 		case "GetInstanceSnapshots":
 			_, _ = io.WriteString(w, `{"instanceSnapshots":[]}`)
 		default:
@@ -60,7 +62,7 @@ func TestDashboardShowsLightsailMachine(t *testing.T) {
 		"Gép (AWS Lightsail) · Micro", "Monitor-Stockholm", "fut", "7 USD / hó",
 		"2 vCPU · 1 GB RAM · 40 GB SSD", "Ubuntu 24.04 LTS", "eu-north-1a", "13.63.146.213",
 		"statikus IP", "belső 172.26.0.127", "/ 2048 GB / hó", "443/tcp · bárhonnan",
-		"nincs pillanatkép", `class="fill bad"`,
+		"bekapcsolva, naponta 00:00 UTC · 1 db", `<span class="ok">legutóbbi 2026-11-30 · sikeres</span>`, `class="fill bad"`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("dashboard misses %q", want)

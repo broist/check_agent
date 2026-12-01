@@ -37,6 +37,14 @@ type awsView struct {
 	LastSnapshot  time.Time
 	SnapshotError string
 
+	// Automatic daily snapshot add-on.
+	AutoEnabled             bool
+	AutoTime                string // "00:00 UTC"
+	AutoCount               int
+	AutoLast, AutoLastState string
+	AutoLevel               string // ok / warn / bad
+	AutoError               string
+
 	Created          time.Time
 	SSHKey, Username string
 	Tags             []string
@@ -164,6 +172,25 @@ func buildAWSView(machine lightsail.Machine, updated time.Time) awsView {
 	if len(machine.Snapshots) > 0 {
 		view.LastSnapshot = machine.Snapshots[0].Created.Time
 	}
+	if addOn, ok := instance.AutoSnapshot(); ok && addOn.Status != "Disabled" {
+		view.AutoEnabled = true
+		if addOn.SnapshotTimeOfDay != "" {
+			view.AutoTime = addOn.SnapshotTimeOfDay + " UTC"
+		}
+		view.AutoError = machine.AutoSnapshotError
+		view.AutoCount = len(machine.AutoSnapshots)
+		view.AutoLevel = "bad"
+		if len(machine.AutoSnapshots) > 0 {
+			last := machine.AutoSnapshots[0]
+			view.AutoLast, view.AutoLastState = last.Date, autoSnapshotState(last.Status)
+			switch last.Status {
+			case "Success":
+				view.AutoLevel = "ok"
+			case "InProgress":
+				view.AutoLevel = "warn"
+			}
+		}
+	}
 	for _, tag := range instance.Tags {
 		if tag.Value == "" {
 			view.Tags = append(view.Tags, tag.Key)
@@ -196,6 +223,20 @@ func portLabel(port lightsail.Port) string {
 		return ports
 	}
 	return ports + " · " + from
+}
+
+func autoSnapshotState(status string) string {
+	switch status {
+	case "Success":
+		return "sikeres"
+	case "Failed":
+		return "sikertelen"
+	case "InProgress":
+		return "folyamatban"
+	case "NotFound":
+		return "nem található"
+	}
+	return status
 }
 
 func instanceState(state string) string {

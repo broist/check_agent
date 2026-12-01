@@ -67,9 +67,14 @@ func TestInventoryRefreshPagesAndToleratesOptionalFailures(t *testing.T) {
 			if input["pageToken"] == "p2" {
 				return 200, `{"instances":[{"name":"demo","bundleId":"small_3_0","privateIpAddress":"172.26.5.9","publicIpAddress":"16.171.88.10","hardware":{"cpuCount":2,"ramSizeInGb":2,"disks":[{"sizeInGb":60,"isSystemDisk":true}]}}]}`
 			}
-			return 200, `{"instances":[{"name":"prod","bundleId":"medium_3_0","createdAt":1.7e9,"isStaticIp":true,"privateIpAddress":"172.26.0.10","publicIpAddress":"56.228.87.250","location":{"availabilityZone":"eu-north-1a","regionName":"eu-north-1"},"blueprintName":"Ubuntu","networking":{"monthlyTransfer":{"gbPerMonthAllocated":4096},"ports":[{"fromPort":443,"toPort":443,"protocol":"tcp","cidrs":["0.0.0.0/0"]},{"fromPort":22,"toPort":22,"protocol":"tcp","cidrs":["1.2.3.4/32"]}]},"state":{"name":"running"}}],"nextPageToken":"p2"}`
+			return 200, `{"instances":[{"name":"prod","bundleId":"medium_3_0","createdAt":1.7e9,"isStaticIp":true,"privateIpAddress":"172.26.0.10","publicIpAddress":"56.228.87.250","location":{"availabilityZone":"eu-north-1a","regionName":"eu-north-1"},"blueprintName":"Ubuntu","networking":{"monthlyTransfer":{"gbPerMonthAllocated":4096},"ports":[{"fromPort":443,"toPort":443,"protocol":"tcp","cidrs":["0.0.0.0/0"]},{"fromPort":22,"toPort":22,"protocol":"tcp","cidrs":["1.2.3.4/32"]}]},"state":{"name":"running"},"addOns":[{"name":"AutoSnapshot","status":"Enabled","snapshotTimeOfDay":"00:00"}]}],"nextPageToken":"p2"}`
 		case "GetBundles":
 			return 200, `{"bundles":[{"bundleId":"medium_3_0","name":"Medium","price":24,"cpuCount":2,"ramSizeInGb":4,"diskSizeInGb":80,"transferPerMonthInGb":4096,"instanceType":"medium"}]}`
+		case "GetAutoSnapshots":
+			if input["resourceName"] != "prod" {
+				t.Errorf("auto snapshots read for %v without the add-on", input["resourceName"])
+			}
+			return 200, `{"autoSnapshots":[{"date":"2026-11-29","status":"Success"},{"date":"2026-11-30","status":"Failed"}]}`
 		case "GetInstanceSnapshots":
 			return 400, `{"__type":"AccessDeniedException","message":"nope"}`
 		case "GetInstanceMetricData":
@@ -95,7 +100,8 @@ func TestInventoryRefreshPagesAndToleratesOptionalFailures(t *testing.T) {
 	prod := machines[1]
 	if prod.Instance.Name != "prod" || prod.Bundle == nil || prod.Bundle.Price != 24 ||
 		prod.TransferIn != 1.5e9 || prod.TransferOut != 2e9 || prod.SnapshotError != "AccessDeniedException" ||
-		prod.Instance.Networking.Ports[0].FromPort != 22 || prod.Instance.Created.Year() != 2023 {
+		prod.Instance.Networking.Ports[0].FromPort != 22 || prod.Instance.Created.Year() != 2023 ||
+		len(prod.AutoSnapshots) != 2 || prod.AutoSnapshots[0].Date != "2026-11-30" || prod.AutoSnapshotError != "" {
 		t.Fatalf("unexpected prod machine: %+v", prod)
 	}
 	demo := machines[0]

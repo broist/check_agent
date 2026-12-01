@@ -177,6 +177,42 @@ type Instance struct {
 		Key   string `json:"key"`
 		Value string `json:"value"`
 	} `json:"tags"`
+	AddOns []AddOn `json:"addOns"`
+}
+
+// AddOn is an instance add-on; Lightsail currently has only "AutoSnapshot".
+type AddOn struct {
+	Name              string `json:"name"`
+	Status            string `json:"status"`
+	SnapshotTimeOfDay string `json:"snapshotTimeOfDay"` // HH:00, UTC
+}
+
+// AutoSnapshot returns the instance's automatic snapshot add-on, if any.
+func (i Instance) AutoSnapshot() (AddOn, bool) {
+	for _, addOn := range i.AddOns {
+		if addOn.Name == "AutoSnapshot" {
+			return addOn, true
+		}
+	}
+	return AddOn{}, false
+}
+
+// AutoSnapshotDetail is one automatic (daily) snapshot.
+type AutoSnapshotDetail struct {
+	Date    string    `json:"date"` // YYYY-MM-DD
+	Created epochTime `json:"createdAt"`
+	Status  string    `json:"status"` // Success, Failed, InProgress, NotFound
+}
+
+// GetAutoSnapshots lists the automatic snapshots of one instance.
+func (c *Client) GetAutoSnapshots(ctx context.Context, instance string) ([]AutoSnapshotDetail, error) {
+	var output struct {
+		AutoSnapshots []AutoSnapshotDetail `json:"autoSnapshots"`
+	}
+	if err := c.call(ctx, "GetAutoSnapshots", map[string]string{"resourceName": instance}, &output); err != nil {
+		return nil, err
+	}
+	return output.AutoSnapshots, nil
 }
 
 type Bundle struct {
