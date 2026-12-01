@@ -70,3 +70,84 @@ func TestDownsampleUsesSampleWeights(t *testing.T) {
 		t.Fatalf("unexpected weighted downsample: %+v", got)
 	}
 }
+
+func TestMaintainDeletesInBatchesAndOnlyAggregatesCompleteHours(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "metrics.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	if err := store.SyncAgents(ctx, []config.AgentToken{
+		{AgentID: "node-01", Hash: "a"}, {AgentID: "node-02", Hash: "b"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Hour).Add(9 * time.Minute)
+	rawRetention := 7 * 24 * time.Hour
+	deleteBefore := now.Add(-rawRetention).Truncate(time.Hour)
+	expiredHour := deleteBefore.Add(-time.Hour)
+	// More expired rows than one delete batch, spread over one hour.
+	expired := maintenanceDeleteBatch*2 + 7
+	sequence := uint64(0)
+	for i := 0; i < expired; i++ {
+		sequence++
+		at := expiredHour.Add(time.Duration(i) * time.Hour / time.Duration(expired))
+		if err := store.SaveReport(ctx, model.Report{AgentID: "node-01", Timestamp: at,
+			Sequence: sequence, CPUPercent: 50, Memory: model.Memory{UsedPercent: 50}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The hour the raw cutoff is inside: kept raw, but aggregated in advance.
+	sequence++
+	if err := store.SaveReport(ctx, model.Report{AgentID: "node-01",
+		Timestamp: deleteBefore.Add(30 * time.Minute), Sequence: sequence,
+		CPUPercent: 80, Memory: model.Memory{UsedPercent: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	// Current hour: must not be aggregated.
+	if err := store.SaveReport(ctx, model.Report{AgentID: "node-02",
+		Timestamp: now.Add(-time.Minute), Sequence: 1, CPUPercent: 5}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Maintain(ctx, now, rawRetention, 90*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	var remaining int
+	if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM reports").Scan(&remaining); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 2 {
+		t.Fatalf("got %d raw reports, want 2", remaining)
+	}
+	rows, err := store.db.QueryContext(ctx, "SELECT agent_id, hour_start, cpu_avg, samples FROM hourly_metrics ORDER BY agent_id, hour_start")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type aggregate struct {
+		agent, hour string
+		cpu         float64
+		samples     int64
+	}
+	var got []aggregate
+	for rows.Next() {
+		var item aggregate
+		if err := rows.Scan(&item.agent, &item.hour, &item.cpu, &item.samples); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, item)
+	}
+	want := []aggregate{
+		{"node-01", expiredHour.Format(time.RFC3339), 50, int64(expired)},
+		{"node-01", deleteBefore.Format(time.RFC3339), 80, 1},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got aggregates %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("aggregate %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}

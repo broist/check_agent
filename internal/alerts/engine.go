@@ -190,13 +190,22 @@ func (e *Engine) resolveMissing(
 	return nil
 }
 
-func (e *Engine) EvaluateOffline(ctx context.Context, now time.Time) error {
+// EvaluateOffline raises agent_offline for agents whose last stored report is
+// older than AgentOfflineAfter. contacts holds the last time each agent
+// delivered an authenticated report, even one the server failed to store
+// (e.g. SQLITE_BUSY): an agent that is reaching the server is not offline, so
+// a server-side storage problem must not be reported as an outage.
+func (e *Engine) EvaluateOffline(ctx context.Context, now time.Time, contacts map[string]time.Time) error {
 	agents, err := e.store.AgentLastSeen(ctx)
 	if err != nil {
 		return err
 	}
 	for _, agent := range agents {
-		seconds := now.Sub(agent.LastSeen).Seconds()
+		lastSeen := agent.LastSeen
+		if contact, ok := contacts[agent.AgentID]; ok && contact.After(lastSeen) {
+			lastSeen = contact
+		}
+		seconds := now.Sub(lastSeen).Seconds()
 		if seconds < 0 {
 			seconds = 0
 		}

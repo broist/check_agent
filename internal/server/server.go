@@ -50,6 +50,7 @@ type Server struct {
 	notifyWake   chan struct{}
 	emailLimiter *auth.Limiter
 	history24    historyCache
+	contacts     contactTracker
 }
 
 type dashboardData struct {
@@ -508,6 +509,7 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	s.contacts.mark(report.AgentID, receivedAt)
 	if err := s.store.SaveReport(ctx, report); err != nil {
 		if errors.Is(err, storage.ErrReplay) {
 			http.Error(w, "sequence replay rejected", http.StatusConflict)
@@ -554,7 +556,7 @@ func (s *Server) Run(ctx context.Context) {
 			s.processNotifications(ctx)
 		case now := <-offlineTicker.C:
 			operationCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-			if err := s.alerts.EvaluateOffline(operationCtx, now); err != nil && ctx.Err() == nil {
+			if err := s.alerts.EvaluateOffline(operationCtx, now, s.contacts.snapshot()); err != nil && ctx.Err() == nil {
 				s.logger.Error("offline alert evaluation failed", "error", err)
 			}
 			cancel()

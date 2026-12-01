@@ -367,45 +367,118 @@ func downsample(points []HistoryPoint, maximum int) []HistoryPoint {
 	return result
 }
 
+// maintenanceDeleteBatch bounds how many raw reports one DELETE statement
+// removes, so the SQLite write lock is held only briefly and agent reports
+// can be stored between batches.
+const maintenanceDeleteBatch = 500
+
+// maintenanceAggregateLead is how far past the raw-retention cutoff complete
+// hours are (re)aggregated. History() serves hourly aggregates up to the
+// moving raw cutoff, so the hours the cutoff will enter before the next run
+// must already be aggregated.
+const maintenanceAggregateLead = 2 * time.Hour
+
+// Maintain rolls raw reports up into hourly aggregates and applies retention.
+//
+// Hourly aggregates are only read for the period older than the raw
+// retention window, so only the hours around the raw cutoff are aggregated
+// (per agent, through the agent/time index) instead of re-reading every raw
+// report each run. Raw reports are deleted in small batches, each in its own
+// short transaction, so the database is never locked for long and incoming
+// agent reports are not rejected while maintenance runs.
 func (s *Store) Maintain(ctx context.Context, now time.Time, rawRetention, aggregateRetention time.Duration) error {
 	now = now.UTC()
 	currentHour := now.Truncate(time.Hour)
-	rawCutoff := now.Add(-rawRetention)
-	aggregateCutoff := now.Add(-aggregateRetention)
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+	deleteBefore := now.Add(-rawRetention).Truncate(time.Hour)
+	aggregateUntil := deleteBefore.Add(maintenanceAggregateLead)
+	if aggregateUntil.After(currentHour) {
+		aggregateUntil = currentHour
 	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO hourly_metrics(
+	aggregateCutoff := now.Add(-aggregateRetention)
+
+	agentIDs, err := s.agentIDs(ctx)
+	if err != nil {
+		return fmt.Errorf("list agents: %w", err)
+	}
+	for _, agentID := range agentIDs {
+		if err := s.aggregateHours(ctx, agentID, aggregateUntil); err != nil {
+			return fmt.Errorf("aggregate metrics for %s: %w", agentID, err)
+		}
+		if err := s.deleteRawReports(ctx, agentID, deleteBefore); err != nil {
+			return fmt.Errorf("delete raw metrics for %s: %w", agentID, err)
+		}
+	}
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM hourly_metrics WHERE hour_start < ?",
+		aggregateCutoff.Format(time.RFC3339)); err != nil {
+		return fmt.Errorf("delete hourly metrics: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM http_check_buckets WHERE bucket_start < ?",
+		aggregateCutoff.Format(time.RFC3339)); err != nil {
+		return fmt.Errorf("delete HTTP availability: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) agentIDs(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT agent_id FROM agents ORDER BY agent_id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// aggregateHours recomputes the hourly aggregates of every complete hour
+// before until that still has raw reports. Each recomputed hour is complete
+// (raw rows are only deleted below an hour boundary that was aggregated
+// first), so overwriting an existing aggregate is always correct.
+func (s *Store) aggregateHours(ctx context.Context, agentID string, until time.Time) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO hourly_metrics(
 		agent_id, hour_start, cpu_avg, cpu_min, cpu_max, memory_avg, memory_min,
 		memory_max, samples)
 		SELECT agent_id, strftime('%Y-%m-%dT%H:00:00Z', measured_at),
 		AVG(cpu_percent), MIN(cpu_percent), MAX(cpu_percent), AVG(memory_percent),
 		MIN(memory_percent), MAX(memory_percent), COUNT(*)
-		FROM reports WHERE measured_at < ?
+		FROM reports WHERE agent_id = ? AND measured_at < ?
 		GROUP BY agent_id, strftime('%Y-%m-%dT%H:00:00Z', measured_at)
 		ON CONFLICT(agent_id, hour_start) DO UPDATE SET
 		cpu_avg=excluded.cpu_avg, cpu_min=excluded.cpu_min, cpu_max=excluded.cpu_max,
 		memory_avg=excluded.memory_avg, memory_min=excluded.memory_min,
 		memory_max=excluded.memory_max, samples=excluded.samples`,
-		currentHour.Format(time.RFC3339))
-	if err != nil {
-		return fmt.Errorf("aggregate metrics: %w", err)
+		agentID, until.Format(time.RFC3339))
+	return err
+}
+
+func (s *Store) deleteRawReports(ctx context.Context, agentID string, before time.Time) error {
+	cutoff := before.Format(time.RFC3339)
+	for {
+		result, err := s.db.ExecContext(ctx, `DELETE FROM reports WHERE id IN (
+			SELECT id FROM reports WHERE agent_id = ? AND measured_at < ? LIMIT ?)`,
+			agentID, cutoff, maintenanceDeleteBatch)
+		if err != nil {
+			return err
+		}
+		deleted, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if deleted < maintenanceDeleteBatch {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM reports WHERE measured_at < ?",
-		rawCutoff.Format(time.RFC3339Nano)); err != nil {
-		return fmt.Errorf("delete raw metrics: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM hourly_metrics WHERE hour_start < ?",
-		aggregateCutoff.Format(time.RFC3339)); err != nil {
-		return fmt.Errorf("delete hourly metrics: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM http_check_buckets WHERE bucket_start < ?",
-		aggregateCutoff.Format(time.RFC3339)); err != nil {
-		return fmt.Errorf("delete HTTP availability: %w", err)
-	}
-	return tx.Commit()
 }
 
 func (s *Store) ActiveAlerts(ctx context.Context) ([]Alert, error) {

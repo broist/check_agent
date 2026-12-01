@@ -107,7 +107,7 @@ func TestDiskSeverityAndOfflineRule(t *testing.T) {
 		active[0].State != "firing" {
 		t.Fatalf("expected critical disk alert, got %+v, err=%v", active, err)
 	}
-	if err := engine.EvaluateOffline(ctx, now.Add(3*time.Minute)); err != nil {
+	if err := engine.EvaluateOffline(ctx, now.Add(3*time.Minute), nil); err != nil {
 		t.Fatal(err)
 	}
 	active, err = store.ActiveAlerts(ctx)
@@ -222,4 +222,35 @@ func newTestStore(t *testing.T) *storage.Store {
 		t.Fatal(err)
 	}
 	return store
+}
+
+func TestOfflineIgnoresAgentsThatReachedTheServer(t *testing.T) {
+	store := newTestStore(t)
+	cfg := config.Server{AgentOfflineAfter: 2 * time.Minute}
+	engine := New(store, cfg)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	report := model.Report{AgentID: "node-01", Timestamp: now, Sequence: 1}
+	if err := store.SaveReport(ctx, report); err != nil {
+		t.Fatal(err)
+	}
+	// The stored report is 3 minutes old, but the agent delivered a report
+	// 10 seconds ago that the server could not store (database busy).
+	later := now.Add(3 * time.Minute)
+	contacts := map[string]time.Time{"node-01": later.Add(-10 * time.Second)}
+	if err := engine.EvaluateOffline(ctx, later, contacts); err != nil {
+		t.Fatal(err)
+	}
+	active, err := store.ActiveAlerts(ctx)
+	if err != nil || len(active) != 0 {
+		t.Fatalf("agent that reached the server must not be offline, got %+v, err=%v", active, err)
+	}
+	// Without any recent contact the agent is offline.
+	if err := engine.EvaluateOffline(ctx, later, map[string]time.Time{"node-01": now}); err != nil {
+		t.Fatal(err)
+	}
+	active, err = store.ActiveAlerts(ctx)
+	if err != nil || len(active) != 1 || active[0].RuleKey != "agent_offline" {
+		t.Fatalf("expected offline alert, got %+v, err=%v", active, err)
+	}
 }
