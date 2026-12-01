@@ -31,8 +31,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visibl
 .brand > span > span { color: var(--violet); }
 .brand i { width: 26px; height: 26px; border-radius: 8px; background: var(--ink); display: grid; place-items: center; color: #fff; }
 .tabs { display: flex; gap: 2px; }
-.tabs button { padding: 7px 12px; border-radius: 8px; color: var(--soft); font-weight: 600; font-size: 13px; border: 0; background: none; }
-.tabs button[aria-current=page] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.tabs button, .tabs a { padding: 7px 12px; border-radius: 8px; color: var(--soft); font-weight: 600; font-size: 13px; border: 0; background: none; text-decoration: none; }
+.tabs button[aria-current=page], .tabs a[aria-current=page] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
 .live { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 12.5px; min-width: 0; white-space: nowrap; }
 .live b { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 2s infinite; flex: none; }
 .live.degraded b { background: var(--warn); animation: none; }
@@ -260,7 +260,7 @@ input:focus { border-color: var(--violet); }
 @media (max-width: 760px) {
   .top .wrap { flex-wrap: wrap; height: auto; gap: 4px 12px; padding-top: 8px; padding-bottom: 6px; }
   .tabs { order: 3; width: 100%; margin: 0 -4px; }
-  .tabs button { padding: 5px 10px; font-size: 12.5px; }
+  .tabs button, .tabs a { padding: 5px 10px; font-size: 12.5px; }
   .live { font-size: 11.5px; }
   .legend { display: none; }
   .status { grid-template-columns: minmax(0, 1fr); } .sum { justify-content: flex-start; }
@@ -297,3 +297,90 @@ input:focus { border-color: var(--violet); }
 .detail-row span.warn { color: var(--warn); }
 .detail-row span.ok { color: var(--ok); }
 .detail-row span.bad { color: var(--bad); }
+
+/* AWS-költségek */
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; background: var(--muted); }
+.sw.c0, .seg.c0 { background: #6a5cff; fill: #6a5cff; } .sw.c1, .seg.c1 { background: #1fa36b; fill: #1fa36b; }
+.sw.c2, .seg.c2 { background: #ef8a2b; fill: #ef8a2b; } .sw.c3, .seg.c3 { background: #2b8fd6; fill: #2b8fd6; }
+.sw.c4, .seg.c4 { background: #d6457a; fill: #d6457a; } .sw.c5, .seg.c5 { background: #b49a2e; fill: #b49a2e; }
+.sw.c6, .seg.c6 { background: #a3a8b0; fill: #a3a8b0; }
+.costs-page .status { margin-bottom: 14px; }
+.cost-refresh { margin: 0; }
+.cost-notice { margin-bottom: 14px; }
+.cost-card { padding: 18px 20px; margin-bottom: 16px; }
+.cost-card h2 { font-size: 15px; }
+.cost-h { display: flex; justify-content: space-between; gap: 12px 20px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 14px; }
+.cost-h p { margin-top: 2px; }
+.cost-legend { max-width: 560px; }
+.cost-legend .sw { width: 10px; height: 10px; }
+.cost-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi { padding: 14px 16px; }
+.kpi .eyebrow { margin-bottom: 4px; }
+.kpi b { display: block; font-size: 22px; letter-spacing: -.02em; line-height: 1.25; }
+.kpi b.ok { color: var(--ok); } .kpi b.warn { color: var(--warn); } .kpi b.bad { color: var(--bad); }
+.kpi small { color: var(--soft); font-size: 12px; }
+.budget-bars { display: grid; gap: 10px; }
+.budget-bars > div { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; font-size: 12.5px; }
+.budget-bars span { color: var(--soft); }
+.cost-chart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; align-items: end; overflow-x: auto; }
+.cost-col { display: grid; grid-template-rows: auto 170px auto; min-width: 34px; text-decoration: none; color: var(--soft); text-align: center; gap: 4px; border-radius: 8px; padding: 2px 2px 0; }
+.cost-col:hover, .cost-col.on { background: var(--line-2); }
+.cost-col.on span { color: var(--ink); }
+.cost-col svg { width: 100%; height: 170px; }
+.cost-col small { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cost-col span { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.cost-col.cur span { color: var(--ink); }
+.cost-col.cur svg { opacity: .72; }
+.month-pick { justify-content: flex-end; }
+.month-pick a { padding: 4px 9px; font-size: 11.5px; }
+.svc-list { display: grid; }
+.svc > summary, .svc.adj, .svc.total { display: grid; grid-template-columns: 12px minmax(120px, 1.3fr) minmax(60px, 1fr) 44px minmax(96px, auto) minmax(96px, auto); gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px dashed var(--line-2); font-size: 12.5px; }
+.svc > summary { cursor: pointer; list-style: none; }
+.svc > summary::-webkit-details-marker { display: none; }
+.svc > summary:hover .svc-name { color: var(--violet); }
+.svc.adj, .svc.total { grid-template-columns: 12px minmax(120px, 1.3fr) minmax(60px, 1fr) 44px minmax(96px, auto) minmax(96px, auto); }
+.svc.adj .svc-name, .svc.total .svc-name { grid-column: 2 / 5; }
+.svc.total { border-bottom: 0; font-size: 13.5px; }
+.svc b { text-align: right; white-space: nowrap; }
+.svc small { color: var(--soft); text-align: right; white-space: nowrap; }
+.svc-name { font-weight: 600; overflow-wrap: anywhere; }
+.svc-share { color: var(--soft); font-size: 11.5px; text-align: right; }
+.svc-items { padding: 2px 0 10px 24px; }
+.table-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+.cost-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cost-table th, .cost-table td { padding: 7px 8px; border-bottom: 1px solid var(--line-2); text-align: right; white-space: nowrap; vertical-align: top; }
+.cost-table thead th { font-size: 11px; color: var(--soft); font-weight: 700; }
+.cost-table thead th a { color: inherit; text-decoration: none; }
+.cost-table thead th.on { color: var(--ink); background: var(--line-2); border-radius: 6px 6px 0 0; }
+.cost-table th[scope=row] { text-align: left; font-weight: 600; white-space: normal; min-width: 180px; }
+.cost-table th[scope=row] .sw { margin-right: 6px; vertical-align: -1px; }
+.cost-table small { display: block; color: var(--soft); font-size: 10.5px; font-weight: 400; }
+.cost-table td.zero { color: var(--muted); }
+.cost-table td.sum { font-weight: 700; }
+.cost-table tr.adj th, .cost-table tr.adj td { color: var(--soft); }
+.cost-table tfoot th, .cost-table tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--line); }
+.cost-table tfoot tr.rates th, .cost-table tfoot tr.rates td { font-weight: 400; color: var(--soft); border-top: 1px solid var(--line-2); font-size: 11px; }
+.tag { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 99px; margin-left: 4px; white-space: nowrap; }
+.tag.new { background: var(--ok-bg); color: var(--ok-ink); }
+.tag.gone { background: var(--line-2); color: var(--soft); }
+.detail-row.total { font-weight: 700; border-bottom: 0; }
+.cost-foot { margin: 4px 0 30px; }
+.notice.ok { border-color: var(--ok-line); background: var(--ok-bg); color: var(--ok-ink); }
+@media (max-width: 760px) {
+  .cost-card { padding: 16px 14px; }
+  .cost-chart { grid-auto-columns: minmax(40px, 1fr); }
+  .cost-col { grid-template-rows: auto 140px auto; } .cost-col svg { height: 140px; }
+  .month-pick { justify-content: flex-start; }
+  .kpi b { font-size: 19px; }
+  .svc > summary, .svc.adj, .svc.total { grid-template-columns: 12px minmax(0, 1fr) auto; gap: 2px 10px; }
+  .svc > summary .bar, .svc > summary .svc-share { display: none; }
+  .svc > summary small, .svc.adj small, .svc.total small { grid-column: 3; }
+  .svc.adj .svc-name, .svc.total .svc-name { grid-column: 2; }
+  .svc.adj b, .svc.total b, .svc > summary b { grid-column: 3; grid-row: 1; }
+  .svc-items { padding-left: 0; }
+  .budget-bars > div { grid-template-columns: 54px minmax(0, 1fr); }
+  .budget-bars b { grid-column: 2; }
+}
+.cost-table th[scope=row] { position: sticky; left: 0; z-index: 1; background: var(--paper); }
+.cost-table thead th:first-child { position: sticky; left: 0; z-index: 2; background: var(--paper); }
+@media (max-width: 760px) { .cost-table th[scope=row] { min-width: 132px; max-width: 150px; } }

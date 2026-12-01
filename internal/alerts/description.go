@@ -60,6 +60,10 @@ func Describe(a storage.Alert) Description {
 			measurement = fmt.Sprintf("Még nem készült CVE-vizsgálat · határ: %.0f óra", a.Threshold)
 		}
 		return Description{"Elavult vagy hiányzó CVE-vizsgálat", measurement, "Ellenőrizd az ütemezést és az utolsó futást: systemctl status monitorozo-cvescan.timer, journalctl -u monitorozo-cvescan -n 100. Kézi futtatás: sudo systemctl start monitorozo-cvescan.service. Ha a timer nincs engedélyezve: sudo systemctl enable --now monitorozo-cvescan.timer."}
+	case "aws_budget_forecast":
+		return Description{"Az AWS-költség várhatóan túllépi a havi keretet", fmt.Sprintf("Időszak: %s · várható hó végi összeg: %.2f USD · keret: %.2f USD", a.Target, a.Value, a.Threshold), "Nézd meg a monitorozó Költségek lapját: melyik szolgáltatás költsége nőtt (új gép, nagyobb csomag, pillanatképek, túllépett forgalom). A felesleges erőforrást állítsd le vagy töröld az AWS-konzolban."}
+	case "aws_budget_exceeded":
+		return Description{"Az AWS-költség elérte a havi keretet", fmt.Sprintf("Időszak: %s · eddigi költség: %.2f USD · keret: %.2f USD", a.Target, a.Value, a.Threshold), "Nézd meg a monitorozó Költségek lapját, és az AWS-konzolban (Billing → Bills) a részletes számlát. Ellenőrizd, nincs-e elfelejtett vagy váratlanul futó erőforrás."}
 	case "test_email":
 		return Description{"Tesztértesítés", "Az SMTP-kiszolgáló elfogadta a tesztüzenetet.", "Nincs szükség beavatkozásra. Ez a Monitorozo email-beállításainak tesztje."}
 	default:

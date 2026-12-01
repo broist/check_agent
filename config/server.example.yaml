@@ -32,6 +32,13 @@ maintenance_interval: 1h
 #   instances:            # optional agent_id -> instance name; default match
 #     prod-01: AcuWall    # is the private IP in the ip-a-b-c-d hostname,
 #                         # then the public IP the agent reports from
+# AWS costs page (/koltsegek); needs ce:GetCostAndUsage + ce:GetCostForecast
+# in a separate IAM statement without the region condition (see README).
+# costs:
+#   enabled: true
+#   refresh_interval: 12h   # 3 billed requests (0.01 USD each) per refresh
+#   months: 12
+#   monthly_budget_usd: 0   # > 0: email when the forecast / spend reaches it
 # Security section alerts: pending security updates / reboot and CVE scan age.
 security_update_grace: 72h
 reboot_required_grace: 168h

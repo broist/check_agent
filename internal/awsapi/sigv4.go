@@ -1,8 +1,7 @@
-// Package lightsail reads the AWS Lightsail inventory (instances, bundles,
-// snapshots, transfer usage) with read-only API calls. It implements the
-// small part of AWS Signature Version 4 it needs instead of pulling in the
-// AWS SDK.
-package lightsail
+// Package awsapi signs and sends AWS JSON-protocol API requests (Lightsail,
+// Cost Explorer). It implements the small part of AWS Signature Version 4
+// the monitor needs instead of pulling in the AWS SDK.
+package awsapi
 
 import (
 	"crypto/hmac"
@@ -28,10 +27,10 @@ func (c Credentials) Valid() bool {
 
 const sigV4Algorithm = "AWS4-HMAC-SHA256"
 
-// signV4 adds the X-Amz-Date (and X-Amz-Security-Token) and Authorization
+// SignV4 adds the X-Amz-Date (and X-Amz-Security-Token) and Authorization
 // headers to req for the given service and region. body is the exact request
 // body. Every header already set on req, plus Host, is signed.
-func signV4(req *http.Request, body []byte, creds Credentials, service, region string, now time.Time) {
+func SignV4(req *http.Request, body []byte, creds Credentials, service, region string, now time.Time) {
 	now = now.UTC()
 	amzDate := now.Format("20060102T150405Z")
 	date := now.Format("20060102")

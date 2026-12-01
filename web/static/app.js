@@ -398,3 +398,4 @@ loadState();
 applyState();
 const renaming = live.querySelector("details.rename[open] input[name=display_name]");
 if (renaming) renaming.focus({preventScroll: true});
+if (location.hash === "#ertesitesek") document.querySelector('[data-view="settings"]')?.click();

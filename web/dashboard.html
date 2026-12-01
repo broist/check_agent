@@ -6,7 +6,7 @@
 <body class="app">
 <header class="top"><div class="wrap">
 <a class="brand" href="/"><i>{{template "logo"}}</i><span>monitor<span>ozo</span></span></a>
-<nav class="tabs" aria-label="Fő navigáció"><button type="button" data-view="overview" aria-current="page">Áttekintés</button><button type="button" data-view="settings">Értesítések</button></nav>
+<nav class="tabs" aria-label="Fő navigáció"><button type="button" data-view="overview" aria-current="page">Áttekintés</button><button type="button" data-view="settings">Értesítések</button><a href="/koltsegek">Költségek</a></nav>
 <span id="connection" class="live" role="status"><b aria-hidden="true"></b><span id="connection-text">Frissítve {{.UpdatedAt}}</span></span>
 <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button class="icon-btn" aria-label="Kilépés" title="Kilépés"><img src="/static/icons/log-out.svg" alt="" width="16" height="16"></button></form>
 </div></header>

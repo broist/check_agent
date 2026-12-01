@@ -1,24 +1,28 @@
+// Package lightsail reads the AWS Lightsail inventory (instances, bundles,
+// snapshots, transfer usage) with read-only API calls.
 package lightsail
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"sort"
-	"strings"
 	"time"
+
+	"github.com/broist/check_agent/internal/awsapi"
 )
 
 const (
 	apiVersionTarget = "Lightsail_20161128."
-	maxResponseBody  = 8 << 20
 	maxPages         = 20
 )
+
+// Credentials are AWS access keys. SessionToken is optional.
+type Credentials = awsapi.Credentials
+
+// APIError is an error response of the Lightsail API.
+type APIError = awsapi.APIError
 
 // Client calls the Lightsail JSON API of one region.
 type Client struct {
@@ -30,20 +34,6 @@ type Client struct {
 	Now        func() time.Time
 }
 
-// APIError is an error response of the Lightsail API.
-type APIError struct {
-	Status  int
-	Code    string
-	Message string
-}
-
-func (e *APIError) Error() string {
-	if e.Code == "" {
-		return fmt.Sprintf("lightsail: HTTP %d: %s", e.Status, e.Message)
-	}
-	return fmt.Sprintf("lightsail: %s: %s", e.Code, e.Message)
-}
-
 func (c *Client) endpoint() string {
 	if c.Endpoint != "" {
 		return c.Endpoint
@@ -52,62 +42,15 @@ func (c *Client) endpoint() string {
 }
 
 func (c *Client) call(ctx context.Context, operation string, input, output any) error {
-	if !c.Credentials.Valid() {
-		return errors.New("lightsail: no AWS credentials")
+	api := awsapi.JSONClient{
+		Service: "lightsail", Region: c.Region, TargetPrefix: apiVersionTarget,
+		Endpoint: c.endpoint(), Credentials: c.Credentials, HTTPClient: c.HTTPClient, Now: c.Now,
 	}
-	body, err := json.Marshal(input)
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint(), bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
-	req.Header.Set("X-Amz-Target", apiVersionTarget+operation)
-	now := time.Now
-	if c.Now != nil {
-		now = c.Now
-	}
-	signV4(req, body, c.Credentials, "lightsail", c.Region, now())
-	httpClient := c.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 30 * time.Second}
-	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("lightsail %s: %w", operation, err)
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
-	if err != nil {
-		return fmt.Errorf("lightsail %s: %w", operation, err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		var failure struct {
-			Type    string `json:"__type"`
-			Message string `json:"message"`
-			Upper   string `json:"Message"`
-		}
-		_ = json.Unmarshal(data, &failure)
-		apiErr := &APIError{Status: resp.StatusCode, Message: failure.Message}
-		if apiErr.Message == "" {
-			apiErr.Message = failure.Upper
-		}
-		if index := strings.LastIndex(failure.Type, "#"); index >= 0 {
-			apiErr.Code = failure.Type[index+1:]
-		} else {
-			apiErr.Code = failure.Type
-		}
-		if apiErr.Message == "" {
-			apiErr.Message = http.StatusText(resp.StatusCode)
-		}
-		return apiErr
-	}
-	if err := json.Unmarshal(data, output); err != nil {
-		return fmt.Errorf("lightsail %s: decode: %w", operation, err)
-	}
-	return nil
+	return api.Call(ctx, operation, input, output)
+}
+
+func signV4(req *http.Request, body []byte, creds Credentials, service, region string, now time.Time) {
+	awsapi.SignV4(req, body, creds, service, region, now)
 }
 
 // epochTime is a Lightsail timestamp (epoch seconds as a JSON number).

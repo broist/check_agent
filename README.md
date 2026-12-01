@@ -150,6 +150,41 @@ hostname (`ip-172-26-0-127`), then by instance name = hostname, then by the
 public IP their reports arrive from; `lightsail.instances` in `server.yaml`
 overrides this per agent.
 
+## AWS costs page (`/koltsegek`)
+
+The "Költségek" page shows the whole AWS account's monthly cost per service
+(Cost Explorer, unblended cost) for the last 12 months plus the current month
+to date and the AWS forecast, in USD and HUF. Services are taken from the
+data, so a new service shows up by itself and a cancelled one drops to zero
+from the next month. Credits, refunds and tax are separate rows; each service
+can be expanded to its usage types (bundle, snapshot storage, transfer, ...).
+
+HUF uses the official MNB rate: the rate valid on the month's last day for
+closed months (the invoice's performance date) and the latest rate for the
+current month. Rates are stored, so past months do not change later.
+
+Every Cost Explorer request costs 0.01 USD. A refresh makes three (costs,
+usage types, forecast), every `costs.refresh_interval` (default 12h, ~1.8
+USD/month); the schedule is stored in the database so restarts and deploys
+do not cause extra requests. "Frissítés most" is limited to once per 15
+minutes. With `costs.monthly_budget_usd` set, one email is sent per month when
+the forecast reaches the budget (warning) and one when the spend does
+(critical), to the dashboard's notification recipient.
+
+The same IAM user needs a **second statement** without the region condition
+(Cost Explorer is a global service signed for us-east-1):
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["ce:GetCostAndUsage", "ce:GetCostForecast"],
+  "Resource": "*"
+}
+```
+
+Cost Explorer must have been opened once in the console (Billing → Cost
+Explorer); after the first enablement it takes about 24 hours to have data.
+
 ## Security
 
 The server stores only Argon2id agent-token hashes. Admin passwords use bcrypt.

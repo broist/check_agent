@@ -111,6 +111,8 @@ type Server struct {
 	// Lightsail inventory (machine plan/bundle on the dashboard). Active when
 	// AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are set in the environment.
 	Lightsail Lightsail `yaml:"lightsail"`
+	// AWS account costs page (Cost Explorer), with the same AWS keys.
+	Costs Costs `yaml:"costs"`
 }
 
 type AgentToken struct {
@@ -314,6 +316,7 @@ func LoadServer(path string) (Server, error) {
 		RebootRequiredGrace:     168 * time.Hour,
 		VulnerabilityScanMaxAge: 48 * time.Hour,
 		Lightsail:               Lightsail{Region: "eu-north-1", RefreshInterval: time.Hour},
+		Costs:                   Costs{Enabled: true, RefreshInterval: 12 * time.Hour, Months: 12},
 	}
 	if err := loadYAML(path, &cfg); err != nil {
 		return cfg, err
@@ -409,6 +412,9 @@ func LoadServer(path string) (Server, error) {
 	}
 	if cfg.Lightsail.Region == "" || cfg.Lightsail.RefreshInterval < 10*time.Minute || cfg.Lightsail.RefreshInterval > 24*time.Hour {
 		return cfg, errors.New("lightsail: region is required and refresh_interval must be between 10m and 24h")
+	}
+	if err := validateCosts(cfg.Costs); err != nil {
+		return cfg, err
 	}
 	if err := validateSMTP(cfg.SMTP); err != nil {
 		return cfg, err
@@ -539,4 +545,29 @@ type Lightsail struct {
 	AccessKeyID     string `yaml:"-"`
 	SecretAccessKey string `yaml:"-"`
 	SessionToken    string `yaml:"-"`
+}
+
+// Costs configures the AWS costs page. Every Cost Explorer request costs
+// 0.01 USD; one refresh makes three (costs per service, usage types,
+// forecast), so the default 12h interval is about 1.8 USD a month.
+type Costs struct {
+	Enabled         bool          `yaml:"enabled"`
+	RefreshInterval time.Duration `yaml:"refresh_interval"`
+	// Months of history to show and query (Cost Explorer keeps 13 + current).
+	Months int `yaml:"months"`
+	// Monthly budget in USD; 0 disables the budget emails.
+	MonthlyBudgetUSD float64 `yaml:"monthly_budget_usd"`
+}
+
+func validateCosts(costs Costs) error {
+	if costs.RefreshInterval < 4*time.Hour || costs.RefreshInterval > 7*24*time.Hour {
+		return errors.New("costs: refresh_interval must be between 4h and 168h")
+	}
+	if costs.Months < 1 || costs.Months > 13 {
+		return errors.New("costs: months must be between 1 and 13")
+	}
+	if costs.MonthlyBudgetUSD < 0 || costs.MonthlyBudgetUSD > 1e6 {
+		return errors.New("costs: monthly_budget_usd must be between 0 and 1000000")
+	}
+	return nil
 }

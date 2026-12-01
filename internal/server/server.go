@@ -19,6 +19,7 @@ import (
 
 	"github.com/broist/check_agent/internal/alerts"
 	"github.com/broist/check_agent/internal/auth"
+	"github.com/broist/check_agent/internal/awscost"
 	"github.com/broist/check_agent/internal/config"
 	"github.com/broist/check_agent/internal/lightsail"
 	"github.com/broist/check_agent/internal/model"
@@ -53,6 +54,7 @@ type Server struct {
 	history24    historyCache
 	contacts     contactTracker
 	lightsail    *lightsail.Inventory
+	costs        costService
 }
 
 type dashboardData struct {
@@ -134,6 +136,8 @@ func New(cfg config.Server, store *storage.Store, mailer AlertSender, logger *sl
 				SecretAccessKey: cfg.Lightsail.SecretAccessKey, SessionToken: cfg.Lightsail.SessionToken},
 		}),
 	}
+	result.costs.api = awscost.Client{Credentials: lightsail.Credentials{AccessKeyID: cfg.Lightsail.AccessKeyID,
+		SecretAccessKey: cfg.Lightsail.SecretAccessKey, SessionToken: cfg.Lightsail.SessionToken}}
 	if cfg.TrustedProxy != "" {
 		_, network, err := net.ParseCIDR(cfg.TrustedProxy)
 		if err != nil {
@@ -224,6 +228,10 @@ func labelRule(value string) string {
 		return "javítható kritikus CVE a konténerképben"
 	case "vulnerability_scan_stale":
 		return "CVE-vizsgálat elavult"
+	case "aws_budget_forecast":
+		return "AWS-költség: várhatóan túllépi a keretet"
+	case "aws_budget_exceeded":
+		return "AWS-költség: a havi keret elfogyott"
 	default:
 		return value
 	}
@@ -282,6 +290,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/notifications/test", s.requireAuth(s.testNotification))
 	mux.HandleFunc("POST /api/v1/alerts/{id}/ack", s.requireAuth(s.acknowledgeAlert))
 	mux.HandleFunc("POST /api/v1/agents/{id}/label", s.requireAuth(s.saveAgentLabel))
+	mux.HandleFunc("GET /koltsegek", s.requireAuth(s.costsPage))
+	mux.HandleFunc("POST /api/v1/costs/refresh", s.requireAuth(s.refreshCostsNow))
 	mux.Handle("GET /static/", http.FileServer(http.FS(web.Files)))
 	mux.HandleFunc("GET /", s.requireAuth(s.dashboard))
 	return s.securityHeaders(mux)
@@ -549,6 +559,7 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) Run(ctx context.Context) {
 	go s.runLightsail(ctx)
+	go s.runCosts(ctx)
 	offlineTicker := time.NewTicker(15 * time.Second)
 	retryTicker := time.NewTicker(time.Minute)
 	defer offlineTicker.Stop()

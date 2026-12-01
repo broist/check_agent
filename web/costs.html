@@ -1,0 +1,60 @@
+{{define "costs"}}
+<!doctype html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Monitorozo · AWS-költségek</title><link rel="icon" href="/static/icons/activity.svg"><link rel="stylesheet" href="/static/style.css"></head>
+<body class="app costs-page">
+<header class="top"><div class="wrap">
+<a class="brand" href="/"><i>{{template "logo"}}</i><span>monitor<span>ozo</span></span></a>
+<nav class="tabs" aria-label="Fő navigáció"><a href="/">Áttekintés</a><a href="/#ertesitesek">Értesítések</a><a href="/koltsegek" aria-current="page">Költségek</a></nav>
+<span class="live"><span>{{if .Updated}}AWS-adat: {{.Updated}}{{else}}AWS-költségek{{end}}</span></span>
+<form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button class="icon-btn" aria-label="Kilépés" title="Kilépés"><img src="/static/icons/log-out.svg" alt="" width="16" height="16"></button></form>
+</div></header>
+<main class="wrap">
+<section class="status"><div><h1>AWS-költségek</h1><p>A teljes AWS-fiók havi költsége szolgáltatásonként, USD-ben és forintban (MNB-árfolyam).</p></div>
+{{if .Enabled}}<form class="cost-refresh" method="post" action="/api/v1/costs/refresh"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="honap" value="{{.Selected.Key}}"><button class="btn" type="submit" title="Díjköteles AWS-lekérdezés (kb. 0,03 USD)">Frissítés most</button></form>{{end}}</section>
+{{with .Notice}}<p class="notice {{.Class}} cost-notice" role="status">{{.Text}}</p>{{end}}
+{{if not .Enabled}}<section class="card cost-card"><h2>A költséglap nem aktív</h2><p class="muted">{{.DisabledReason}}</p></section>
+{{else}}
+{{if .Error}}<p class="notice bad cost-notice">{{.Error}}</p>{{end}}
+{{if .RateError}}<p class="notice warn cost-notice">Az MNB-árfolyam most nem frissült ({{.RateError}}); a korábban letöltött árfolyamokkal számol.</p>{{end}}
+{{if .Empty}}<section class="card cost-card"><h2>Még nincs költségadat</h2><p class="muted">{{if .Error}}Az első lekérdezés nem sikerült, a hibát fent látod.{{else}}Az első lekérdezés hamarosan lefut{{if .Next}} (legkésőbb {{.Next}}){{end}}.{{end}}</p></section>
+{{else}}
+{{with .Selected}}
+<div class="cost-kpis">
+<div class="card kpi"><span class="eyebrow">{{if .Current}}EBBEN A HÓNAPBAN EDDIG{{else}}{{.Label}}{{end}}</span><b>{{.USD}}</b><small>{{.HUF}}{{if .Estimated}} · becsült, még változhat{{end}}</small></div>
+{{if .HasForecast}}<div class="card kpi"><span class="eyebrow">VÁRHATÓ HÓ VÉGÉN</span><b>{{.Forecast}}</b><small>{{.ForecastHUF}} · AWS-előrejelzés</small></div>{{end}}
+<div class="card kpi"><span class="eyebrow">VÁLTOZÁS</span><b class="{{.DeltaClass}}">{{if .Delta}}{{.Delta}}{{else}}—{{end}}</b><small>{{.DeltaBasis}}</small></div>
+<div class="card kpi"><span class="eyebrow">ÁRFOLYAM</span><b>{{if .HasRate}}{{.Rate}}{{else}}—{{end}}</b><small>{{if .HasRate}}MNB, {{.RateDate}}{{if not .Current}} (a hónap utolsó napján érvényes){{end}}{{else}}nincs MNB-árfolyam{{end}}</small></div>
+</div>
+{{end}}
+{{with .Budget}}<section class="card cost-card budget {{.Level}}"><div class="cost-h"><div><h2>Havi keret: {{.USD}}</h2><p class="muted">{{.HUF}} · {{.Status}}</p></div></div>
+<div class="budget-bars"><div><span>Eddig</span><svg class="bar" width="100%" height="8" role="img" aria-label="Eddigi költség a keret {{printf "%.0f" .SpentPercent}}%-a"><rect class="track" width="100%" height="8" rx="4"/><rect class="fill {{.Level}}" width="{{printf "%.1f" .SpentPercent}}%" height="8" rx="4"/></svg><b>{{.SpentText}}</b></div>
+<div><span>Várható</span><svg class="bar" width="100%" height="8" role="img" aria-label="Várható költség a keret {{printf "%.0f" .ForecastPct}}%-a"><rect class="track" width="100%" height="8" rx="4"/><rect class="fill {{.ForecastLevel}}" width="{{printf "%.1f" .ForecastPct}}%" height="8" rx="4"/></svg><b>{{.ForecastText}}</b></div></div></section>{{end}}
+
+<section class="card cost-card" aria-labelledby="chart-title"><div class="cost-h"><div><h2 id="chart-title">Havi költség szolgáltatásonként</h2><p class="muted">Kattints egy hónapra a részletekért. A jóváírások és az adó nem oszlop, a végösszeg tartalmazza őket.</p></div>
+<div class="legend cost-legend">{{range .Legend}}<span><i class="sw {{.Color}}"></i>{{.Name}}</span>{{end}}</div></div>
+<div class="cost-chart">{{range .Chart}}<a class="cost-col{{if .Current}} cur{{end}}{{if .On}} on{{end}}"{{if .On}} aria-current="true"{{end}} href="{{.URL}}" title="{{.Label}}: {{.Total}}"><small>{{.Total}}</small><svg viewBox="0 0 20 100" preserveAspectRatio="none" role="img" aria-label="{{.Label}}: {{.Total}}">{{range .Segments}}<rect class="seg {{.Color}}" x="0" y="{{printf "%.2f" .Y}}" width="20" height="{{printf "%.2f" .Height}}"><title>{{.Title}}</title></rect>{{end}}</svg><span>{{.Label}}</span></a>{{end}}</div></section>
+
+<section class="card cost-card" aria-labelledby="detail-title">{{with .Selected}}<div class="cost-h"><div><h2 id="detail-title">{{.Label}} részletesen</h2><p class="muted">{{if .Current}}Folyó hónap: az AWS naponta néhányszor frissíti, 8–24 óra késés lehet.{{else if .Estimated}}A hónap még nincs lezárva a számlázásban, az összeg változhat.{{else}}Lezárt hónap.{{end}}</p></div>{{end}}
+<nav class="filters month-pick" aria-label="Hónap választása">{{range .Months}}<a href="{{.URL}}"{{if .On}} class="on" aria-current="true"{{end}}>{{.Short}}</a>{{end}}</nav></div>
+{{with .Selected}}{{if .Empty}}<p class="hint">Ebben a hónapban nem volt költség.</p>{{end}}
+<div class="svc-list">{{range .Services}}<details class="svc"><summary><i class="sw {{.Color}}"></i><span class="svc-name">{{.Name}}</span><svg class="bar" width="100%" height="6" aria-hidden="true"><rect class="track" width="100%" height="6" rx="3"/><rect class="seg {{.Color}}" width="{{printf "%.1f" .Percent}}%" height="6" rx="3"/></svg><span class="svc-share">{{.Share}}</span><b>{{.USD}}</b><small>{{.HUF}}</small></summary>
+{{if .Items}}<div class="svc-items">{{range .Items}}<div class="detail-row"><strong>{{if .Label}}{{.Label}}{{else}}<span class="mono">{{.Raw}}</span>{{end}}</strong><span>{{.USD}}</span><span class="muted">{{.HUF}}{{if .Label}} · <span class="mono">{{.Raw}}</span>{{end}}</span></div>{{end}}</div>{{else}}<p class="muted svc-items">Nincs részletezés.</p>{{end}}</details>{{end}}
+{{range .Adjust}}<div class="svc adj"><span class="svc-name">{{.Name}}</span><b>{{.USD}}</b><small>{{.HUF}}</small></div>{{end}}
+<div class="svc total"><span class="svc-name">Végösszeg</span><b>{{.USD}}</b><small>{{.HUF}}</small></div></div>{{end}}</section>
+
+<section class="card cost-card" aria-labelledby="table-title"><div class="cost-h"><div><h2 id="table-title">Havi bontás</h2><p class="muted">Minden szolgáltatás, amelyre az időszakban költség jutott. Új szolgáltatás automatikusan megjelenik, a lemondott a következő hónaptól nullát mutat.</p></div></div>
+<div class="table-scroll"><table class="cost-table"><thead><tr><th scope="col">Szolgáltatás</th>{{range .TableMonths}}<th scope="col" class="{{if .On}}on{{end}}"><a href="{{.URL}}">{{.Short}}</a>{{if .Estimated}}<small>becsült</small>{{end}}</th>{{end}}<th scope="col">Összesen</th></tr></thead>
+<tbody>{{range .Rows}}<tr><th scope="row"><i class="sw {{.Color}}"></i>{{.Name}}{{if .Badge}} <em class="tag {{.Class}}">{{.Badge}}</em>{{end}}</th>{{range .Cells}}<td{{if .Zero}} class="zero"{{end}}>{{.USD}}{{if .HUF}}<small>{{.HUF}}</small>{{end}}</td>{{end}}<td class="sum">{{.Total.USD}}{{if .Total.HUF}}<small>{{.Total.HUF}}</small>{{end}}</td></tr>{{end}}
+{{range .Adjust}}<tr class="adj"><th scope="row">{{.Name}}</th>{{range .Cells}}<td{{if .Zero}} class="zero"{{end}}>{{.USD}}{{if .HUF}}<small>{{.HUF}}</small>{{end}}</td>{{end}}<td class="sum">{{.Total.USD}}{{if .Total.HUF}}<small>{{.Total.HUF}}</small>{{end}}</td></tr>{{end}}</tbody>
+<tfoot><tr><th scope="row">Végösszeg</th>{{range .Totals}}<td>{{.USD}}{{if .HUF}}<small>{{.HUF}}</small>{{end}}</td>{{end}}<td></td></tr>
+<tr class="rates"><th scope="row">MNB-árfolyam</th>{{range .TableMonths}}<td>{{if .HasRate}}{{.Rate}}<small>{{.RateDate}}</small>{{else}}—{{end}}</td>{{end}}<td></td></tr></tfoot></table></div></section>
+{{end}}
+
+{{with .Machines}}<section class="card cost-card" aria-labelledby="machines-title"><div class="cost-h"><div><h2 id="machines-title">Lightsail-gépek listaára</h2><p class="muted">Ellenőrzés: a futó gépek csomagdíja havonta, összevetve a számlával.</p></div></div>
+{{if .Error}}<p class="muted">{{.Error}}</p>{{else}}{{range .Items}}<div class="detail-row"><strong class="mono">{{.Name}}</strong><span>{{if .Bundle}}{{.Bundle}} · {{end}}{{.State}}</span><span>{{.USD}} / hó</span></div>{{end}}
+<div class="detail-row total"><strong>Futó gépek összesen</strong><span>{{.Total}} / hó{{if .TotalHUF}} · {{.TotalHUF}}{{end}}</span>{{if .HasActual}}<span class="muted">Lightsail-számla, {{.Month}}: {{.Actual}}</span>{{end}}</div>
+<p class="muted small">A csomagdíj nem tartalmazza a pillanatképek tárhelyét és a kereten felüli forgalmat; ezek a fenti bontásban külön sorként látszanak.</p>{{end}}</section>{{end}}
+
+<p class="muted small cost-foot">Forrás: AWS Cost Explorer (nem kedvezményezett, „unblended” költség) és az MNB hivatalos árfolyama. Frissítés {{.Interval}}ként{{if .Next}}, következő: {{.Next}}{{end}}. Eddigi díjköteles lekérdezések: {{.Requests}} db ≈ {{.RequestCost}}.</p>
+{{end}}
+</main></body></html>{{end}}
