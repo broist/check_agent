@@ -108,6 +108,9 @@ type Server struct {
 	SecurityUpdateGrace     time.Duration `yaml:"security_update_grace"`
 	RebootRequiredGrace     time.Duration `yaml:"reboot_required_grace"`
 	VulnerabilityScanMaxAge time.Duration `yaml:"vulnerability_scan_max_age"`
+	// Lightsail inventory (machine plan/bundle on the dashboard). Active when
+	// AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are set in the environment.
+	Lightsail Lightsail `yaml:"lightsail"`
 }
 
 type AgentToken struct {
@@ -310,6 +313,7 @@ func LoadServer(path string) (Server, error) {
 		SecurityUpdateGrace:     72 * time.Hour,
 		RebootRequiredGrace:     168 * time.Hour,
 		VulnerabilityScanMaxAge: 48 * time.Hour,
+		Lightsail:               Lightsail{Region: "eu-north-1", RefreshInterval: time.Hour},
 	}
 	if err := loadYAML(path, &cfg); err != nil {
 		return cfg, err
@@ -320,6 +324,10 @@ func LoadServer(path string) (Server, error) {
 	setString("MONITOROZO_ADMIN_PASSWORD_HASH", &cfg.AdminPasswordHash)
 	setString("MONITOROZO_SESSION_SECRET", &cfg.SessionSecret)
 	setString("MONITOROZO_SMTP_PASSWORD", &cfg.SMTP.Password)
+	setString("MONITOROZO_LIGHTSAIL_REGION", &cfg.Lightsail.Region)
+	setString("AWS_ACCESS_KEY_ID", &cfg.Lightsail.AccessKeyID)
+	setString("AWS_SECRET_ACCESS_KEY", &cfg.Lightsail.SecretAccessKey)
+	setString("AWS_SESSION_TOKEN", &cfg.Lightsail.SessionToken)
 	if raw := os.Getenv("MONITOROZO_SECURE_COOKIES"); raw != "" {
 		value, err := strconv.ParseBool(raw)
 		if err != nil {
@@ -398,6 +406,9 @@ func LoadServer(path string) (Server, error) {
 	}
 	if cfg.VulnerabilityScanMaxAge < time.Hour || cfg.VulnerabilityScanMaxAge > 90*24*time.Hour {
 		return cfg, errors.New("vulnerability_scan_max_age must be between 1h and 2160h")
+	}
+	if cfg.Lightsail.Region == "" || cfg.Lightsail.RefreshInterval < 10*time.Minute || cfg.Lightsail.RefreshInterval > 24*time.Hour {
+		return cfg, errors.New("lightsail: region is required and refresh_interval must be between 10m and 24h")
 	}
 	if err := validateSMTP(cfg.SMTP); err != nil {
 		return cfg, err
@@ -514,4 +525,18 @@ func validCheckTimeout(field string, value time.Duration) error {
 		return fmt.Errorf("%s must be between 1ns and 1m", field)
 	}
 	return nil
+}
+
+// Lightsail configures the read-only AWS Lightsail inventory. The access
+// keys come only from the environment (server.env), never from YAML.
+type Lightsail struct {
+	Region          string        `yaml:"region"`
+	RefreshInterval time.Duration `yaml:"refresh_interval"`
+	// Optional agent_id -> Lightsail instance name. Without it agents are
+	// matched by the private IP in their hostname or by their public IP.
+	Instances map[string]string `yaml:"instances"`
+
+	AccessKeyID     string `yaml:"-"`
+	SecretAccessKey string `yaml:"-"`
+	SessionToken    string `yaml:"-"`
 }

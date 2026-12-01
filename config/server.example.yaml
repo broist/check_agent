@@ -21,6 +21,17 @@ trusted_proxy: 127.0.0.0/8
 raw_retention: 168h
 aggregate_retention: 2160h
 maintenance_interval: 1h
+
+# Optional AWS Lightsail inventory (plan/bundle, price, transfer, firewall,
+# snapshots) in the detail panel. Enabled only when AWS_ACCESS_KEY_ID and
+# AWS_SECRET_ACCESS_KEY are set in /etc/monitorozo/server.env; use a dedicated
+# IAM user limited to read-only lightsail:Get* actions (see README).
+# lightsail:
+#   region: eu-north-1
+#   refresh_interval: 1h
+#   instances:            # optional agent_id -> instance name; default match
+#     prod-01: AcuWall    # is the private IP in the ip-a-b-c-d hostname,
+#                         # then the public IP the agent reports from
 # Security section alerts: pending security updates / reboot and CVE scan age.
 security_update_grace: 72h
 reboot_required_grace: 168h

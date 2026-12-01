@@ -20,6 +20,7 @@ import (
 	"github.com/broist/check_agent/internal/alerts"
 	"github.com/broist/check_agent/internal/auth"
 	"github.com/broist/check_agent/internal/config"
+	"github.com/broist/check_agent/internal/lightsail"
 	"github.com/broist/check_agent/internal/model"
 	"github.com/broist/check_agent/internal/storage"
 	"github.com/broist/check_agent/web"
@@ -51,6 +52,7 @@ type Server struct {
 	emailLimiter *auth.Limiter
 	history24    historyCache
 	contacts     contactTracker
+	lightsail    *lightsail.Inventory
 }
 
 type dashboardData struct {
@@ -126,6 +128,11 @@ func New(cfg config.Server, store *storage.Store, mailer AlertSender, logger *sl
 		alerts:       alerts.New(store, cfg),
 		notifyWake:   make(chan struct{}, 1),
 		emailLimiter: auth.NewLimiter(3, time.Minute),
+		lightsail: lightsail.NewInventory(&lightsail.Client{
+			Region: cfg.Lightsail.Region,
+			Credentials: lightsail.Credentials{AccessKeyID: cfg.Lightsail.AccessKeyID,
+				SecretAccessKey: cfg.Lightsail.SecretAccessKey, SessionToken: cfg.Lightsail.SessionToken},
+		}),
 	}
 	if cfg.TrustedProxy != "" {
 		_, network, err := net.ParseCIDR(cfg.TrustedProxy)
@@ -509,7 +516,7 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	s.contacts.mark(report.AgentID, receivedAt)
+	s.contacts.mark(report.AgentID, receivedAt, s.clientIP(r))
 	if err := s.store.SaveReport(ctx, report); err != nil {
 		if errors.Is(err, storage.ErrReplay) {
 			http.Error(w, "sequence replay rejected", http.StatusConflict)
@@ -541,6 +548,7 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) Run(ctx context.Context) {
+	go s.runLightsail(ctx)
 	offlineTicker := time.NewTicker(15 * time.Second)
 	retryTicker := time.NewTicker(time.Minute)
 	defer offlineTicker.Stop()

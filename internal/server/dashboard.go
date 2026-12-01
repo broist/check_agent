@@ -50,6 +50,7 @@ type serverView struct {
 	OpenAlerts                    []alertView
 	Firing, Faults, Broken        int
 	FixableCritical               int
+	AWS                           *awsView
 }
 
 type imageView struct {
@@ -244,6 +245,7 @@ func (s *Server) mapView(ctx context.Context, data *dashboardData) error {
 		view := &data.Reports[i]
 		decorateImages(view)
 		s.decorate(view, labels[view.AgentID], data.Alerts, metrics[view.AgentID], availability[view.AgentID], now)
+		view.AWS = s.awsFor(view)
 		names[view.AgentID] = view.Name
 		for _, image := range view.Images {
 			view.FixableCritical += image.FixableCritical

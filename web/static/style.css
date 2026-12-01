@@ -293,3 +293,5 @@ input:focus { border-color: var(--violet); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+.detail-row span.warn { color: var(--warn); }

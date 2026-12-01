@@ -112,6 +112,43 @@ The optional Compose `agent` profile reads host telemetry through explicit
 read-only `/proc`, `/sys` and root mounts; native systemd remains the preferred
 least-privilege production agent deployment.
 
+## AWS Lightsail inventory
+
+The detail panel can show each machine's Lightsail instance: plan (bundle),
+price, vCPU/RAM/disk, blueprint, zone, static/private IP, firewall rules,
+snapshots and the current month's data transfer against the plan allowance.
+It is read hourly with read-only API calls and kept in memory only.
+
+1. Create an IAM policy (read-only, one region):
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [{
+       "Effect": "Allow",
+       "Action": [
+         "lightsail:GetInstances", "lightsail:GetInstance", "lightsail:GetBundles",
+         "lightsail:GetBlueprints", "lightsail:GetStaticIps",
+         "lightsail:GetInstancePortStates", "lightsail:GetInstanceSnapshots",
+         "lightsail:GetInstanceMetricData"
+       ],
+       "Resource": "*",
+       "Condition": {"StringEquals": {"aws:RequestedRegion": "eu-north-1"}}
+     }]
+   }
+   ```
+
+2. Create an IAM user without console access, attach the policy, and create
+   an access key for "Application running outside AWS".
+3. Add `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=` lines to
+   `/etc/monitorozo/server.env` (root:monitorozo-server, 0640) and restart
+   `monitorozo-server`. Keys are never read from YAML.
+
+Agents are matched to instances by the private IP in the default Lightsail
+hostname (`ip-172-26-0-127`), then by instance name = hostname, then by the
+public IP their reports arrive from; `lightsail.instances` in `server.yaml`
+overrides this per agent.
+
 ## Security
 
 The server stores only Argon2id agent-token hashes. Admin passwords use bcrypt.
