@@ -48,6 +48,7 @@ var shortRules = map[string]string{
 	"tls_expiring":             "Lejár a tanúsítvány",
 	"docker_stopped":           "Leállt egy konténer",
 	"docker_unhealthy":         "Hibás egy konténer",
+	"backup_stale":             "Elmaradt az S3-mentés",
 }
 
 // Firing alerts of these rules mean the machine itself has a fault.

@@ -40,6 +40,17 @@ maintenance_interval: 1h
 #                           # = daily (3 billed requests of 0.01 USD each)
 #   months: 12
 #   monthly_budget_usd: 0   # > 0: email when the forecast / spend reaches it
+# Off-site backup buckets (S3): every bucket named <bucket_prefix>* is listed
+# (size, backups, newest complete backup). Needs s3:ListAllMyBuckets,
+# s3:ListBucket and s3:GetObject on */manifest.json (see README). A machine
+# whose newest backup is older than max_age gets the backup_stale alert.
+# backups:
+#   enabled: true
+#   bucket_prefix: acusoft-mentes-
+#   refresh_interval: 1h
+#   max_age: 30h
+#   agents:                              # optional; default match is the
+#     acusoft-mentes-acuwall/peldany: prod-01   # host in manifest.json
 # Security section alerts: pending security updates / reboot and CVE scan age.
 security_update_grace: 72h
 reboot_required_grace: 168h

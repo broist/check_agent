@@ -55,6 +55,14 @@
 <div class="detail-row total"><strong>Futó gépek összesen</strong><span>{{.Total}} / hó{{if .TotalHUF}} · {{.TotalHUF}}{{end}}</span>{{if .HasActual}}<span class="muted">Lightsail-számla, {{.Month}}: {{.Actual}}</span>{{end}}</div>
 <p class="muted small">A csomagdíj nem tartalmazza a pillanatképek tárhelyét és a kereten felüli forgalmat; ezek a fenti bontásban külön sorként látszanak.</p>{{end}}</section>{{end}}
 
+{{with .Backups}}<section class="card cost-card" aria-labelledby="backups-title"><div class="cost-h"><div><h2 id="backups-title">Gépen kívüli mentések (S3)</h2><p class="muted">Minden „{{.Prefix}}…” nevű vödör automatikusan megjelenik. A mentés díja a fenti bontásban az „Amazon Simple Storage Service” sor.</p></div></div>
+{{if .Error}}<p class="muted">{{.Error}}</p>{{else}}{{if .Stale}}<p class="notice warn">{{.Stale}}</p>{{end}}{{range .Buckets}}
+<div class="detail-row"><strong class="mono">{{.Name}}</strong>{{if .Error}}<span class="bad">nem listázható ({{.Error}})</span>{{else}}<span>{{.Size}} · {{.Objects}} objektum</span><span class="muted">{{.Region}}{{if .Classes}} · {{.Classes}}{{end}}</span>{{end}}</div>
+{{range .Series}}<div class="detail-row sub"><strong>{{.Kind}}</strong><span>{{if .Last}}<span class="{{.Level}}">legutóbbi {{.Last}} · {{.Age}}</span>{{else}}<span class="bad">még nincs teljes mentés</span>{{end}} · {{.Count}} db, {{.Size}}{{if .Incomplete}} · <span class="warn">{{.Incomplete}} hiányos</span>{{end}}</span><span class="muted">{{if .Watched}}gép: {{.Machine}}{{else if .Host}}<span class="warn">nem figyelt gép: {{.Host}}</span>{{else if .ManifestError}}<span class="warn">a gép nem azonosítható (manifeszt: {{.ManifestError}})</span>{{else}}<span class="warn">a gép nem azonosítható</span>{{end}}</span></div>{{end}}{{end}}
+<div class="detail-row total"><strong>Összesen</strong><span>{{.Total}} · {{.Objects}} objektum</span><span class="muted">frissítve {{clock .Updated}}</span></div>
+<p class="muted small">Riasztás (kritikus): ha egy figyelt gép legutóbbi teljes mentése a beállított határnál régebbi. A nem figyelt gépek mentése csak itt látszik.</p>{{end}}</section>{{end}}
+
+
 <p class="muted small cost-foot">Forrás: AWS Cost Explorer (nem kedvezményezett, „unblended” költség) és az MNB hivatalos árfolyama. {{if .Manual}}Frissítés csak kézzel, a „Frissítés most” gombbal{{if .Updated}} (utoljára {{.Updated}}){{end}}.{{else}}Frissítés {{.Interval}}ként{{if .Next}}, következő: {{.Next}}{{end}}.{{end}} Eddigi díjköteles lekérdezések: {{.Requests}} db ≈ {{.RequestCost}}.</p>
 {{end}}
 </main></body></html>{{end}}

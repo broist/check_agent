@@ -51,6 +51,7 @@ type serverView struct {
 	Firing, Faults, Broken        int
 	FixableCritical               int
 	AWS                           *awsView
+	Backups                       *backupView
 }
 
 type imageView struct {
@@ -238,6 +239,10 @@ func (s *Server) mapView(ctx context.Context, data *dashboardData) error {
 	if err != nil {
 		return err
 	}
+	backupReports := make([]model.Report, 0, len(data.Reports))
+	for _, view := range data.Reports {
+		backupReports = append(backupReports, view.Report)
+	}
 	names := make(map[string]string, len(data.Reports))
 	status := statusView{HostsTotal: len(data.Reports), HostsUp: data.OnlineCount}
 	onlySecurity := true
@@ -246,6 +251,7 @@ func (s *Server) mapView(ctx context.Context, data *dashboardData) error {
 		decorateImages(view)
 		s.decorate(view, labels[view.AgentID], data.Alerts, metrics[view.AgentID], availability[view.AgentID], now)
 		view.AWS = s.awsFor(view)
+		view.Backups = s.backupsFor(view, backupReports, now)
 		names[view.AgentID] = view.Name
 		for _, image := range view.Images {
 			view.FixableCritical += image.FixableCritical

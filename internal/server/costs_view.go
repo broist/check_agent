@@ -44,6 +44,7 @@ type costsView struct {
 	Selected    costDetail
 	Budget      *costBudget
 	Machines    *costMachines
+	Backups     *costBackups
 }
 
 type costMonthCol struct {
@@ -163,6 +164,7 @@ func (s *Server) costsView(ctx context.Context, now time.Time, selected string) 
 		return view, err
 	}
 	view.Machines = s.costMachines(now, snapshot, rates)
+	view.Backups = s.costBackups(ctx, now)
 	if len(snapshot.Months) == 0 {
 		view.Empty = true
 		return view, nil

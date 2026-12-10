@@ -113,6 +113,8 @@ type Server struct {
 	Lightsail Lightsail `yaml:"lightsail"`
 	// AWS account costs page (Cost Explorer), with the same AWS keys.
 	Costs Costs `yaml:"costs"`
+	// Off-site backup buckets (S3), with the same AWS keys.
+	Backups Backups `yaml:"backups"`
 }
 
 type AgentToken struct {
@@ -317,6 +319,8 @@ func LoadServer(path string) (Server, error) {
 		VulnerabilityScanMaxAge: 48 * time.Hour,
 		Lightsail:               Lightsail{Region: "eu-north-1", RefreshInterval: time.Hour},
 		Costs:                   Costs{Enabled: true, Months: 12},
+		Backups: Backups{Enabled: true, BucketPrefix: "acusoft-mentes-", RefreshInterval: time.Hour,
+			MaxAge: 30 * time.Hour},
 	}
 	if err := loadYAML(path, &cfg); err != nil {
 		return cfg, err
@@ -414,6 +418,9 @@ func LoadServer(path string) (Server, error) {
 		return cfg, errors.New("lightsail: region is required and refresh_interval must be between 10m and 24h")
 	}
 	if err := validateCosts(cfg.Costs); err != nil {
+		return cfg, err
+	}
+	if err := validateBackups(cfg.Backups); err != nil {
 		return cfg, err
 	}
 	if err := validateSMTP(cfg.SMTP); err != nil {
@@ -569,6 +576,45 @@ func validateCosts(costs Costs) error {
 	}
 	if costs.MonthlyBudgetUSD < 0 || costs.MonthlyBudgetUSD > 1e6 {
 		return errors.New("costs: monthly_budget_usd must be between 0 and 1000000")
+	}
+	return nil
+}
+
+// Backups configures the off-site backup (S3) inventory: every bucket whose
+// name starts with BucketPrefix is listed, so a new customer's bucket shows
+// up without configuration. The AWS keys are the Lightsail ones
+// (server.env); the IAM user needs s3:ListAllMyBuckets, s3:ListBucket and
+// s3:GetObject on */manifest.json.
+type Backups struct {
+	Enabled         bool          `yaml:"enabled"`
+	BucketPrefix    string        `yaml:"bucket_prefix"`
+	RefreshInterval time.Duration `yaml:"refresh_interval"`
+	// A series whose newest complete backup is older than this raises the
+	// backup_stale alert on its machine (daily backups: about a day + slack).
+	MaxAge time.Duration `yaml:"max_age"`
+	// Optional "bucket/kind" or "bucket" -> agent_id. Without it a series is
+	// matched by the host name in its newest manifest.json.
+	Agents map[string]string `yaml:"agents"`
+}
+
+func validateBackups(backups Backups) error {
+	if !backups.Enabled {
+		return nil
+	}
+	prefix := backups.BucketPrefix
+	if len(prefix) < 3 || len(prefix) > 50 || strings.Trim(prefix, "abcdefghijklmnopqrstuvwxyz0123456789-.") != "" {
+		return errors.New("backups: bucket_prefix must be 3-50 characters of a-z, 0-9, '-' and '.'")
+	}
+	if backups.RefreshInterval < 15*time.Minute || backups.RefreshInterval > 24*time.Hour {
+		return errors.New("backups: refresh_interval must be between 15m and 24h")
+	}
+	if backups.MaxAge < 2*time.Hour || backups.MaxAge > 14*24*time.Hour {
+		return errors.New("backups: max_age must be between 2h and 336h")
+	}
+	for key, agent := range backups.Agents {
+		if !strings.HasPrefix(key, prefix) || agent == "" {
+			return fmt.Errorf("backups: agents[%q]: the key must be a bucket (or bucket/kind) starting with %q and the value an agent_id", key, prefix)
+		}
 	}
 	return nil
 }

@@ -60,6 +60,12 @@ func Describe(a storage.Alert) Description {
 			measurement = fmt.Sprintf("Még nem készült CVE-vizsgálat · határ: %.0f óra", a.Threshold)
 		}
 		return Description{"Elavult vagy hiányzó CVE-vizsgálat", measurement, "Ellenőrizd az ütemezést és az utolsó futást: systemctl status monitorozo-cvescan.timer, journalctl -u monitorozo-cvescan -n 100. Kézi futtatás: sudo systemctl start monitorozo-cvescan.service. Ha a timer nincs engedélyezve: sudo systemctl enable --now monitorozo-cvescan.timer."}
+	case "backup_stale":
+		measurement := fmt.Sprintf("Mentéssorozat: %s · utolsó teljes mentés óta: %.0f óra · határ: %.0f óra", a.Resource, a.Value, a.Threshold)
+		if a.Value < 0 {
+			measurement = fmt.Sprintf("Mentéssorozat: %s · még nincs teljes mentés · határ: %.0f óra", a.Resource, a.Threshold)
+		}
+		return Description{"Elmaradt a gépen kívüli (S3) mentés", measurement, "A gépen nézd meg az állapotot: sudo acusoft offsite-status (a licenckiadónál: sudo licenckiado offsite-status), az időzítőt: systemctl list-timers | grep offsite, a naplót: journalctl -u acusoft-offsite -u construct-pro-offsite -u licenckiado-offsite -n 100. Kézi mentés: sudo acusoft offsite-backup. A licenckiadó felületén: Ügyfelek → ügyfél → Mentés fül (futások, ellenőrzés). Ha a mentés lefutott, de a vödörben nincs manifest.json, a feltöltés vagy a licenckiadó jelentése akadt el."}
 	case "aws_budget_forecast":
 		return Description{"Az AWS-költség várhatóan túllépi a havi keretet", fmt.Sprintf("Időszak: %s · várható hó végi összeg: %.2f USD · keret: %.2f USD", a.Target, a.Value, a.Threshold), "Nézd meg a monitorozó Költségek lapját: melyik szolgáltatás költsége nőtt (új gép, nagyobb csomag, pillanatképek, túllépett forgalom). A felesleges erőforrást állítsd le vagy töröld az AWS-konzolban."}
 	case "aws_budget_exceeded":

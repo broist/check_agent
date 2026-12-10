@@ -23,6 +23,7 @@ import (
 	"github.com/broist/check_agent/internal/config"
 	"github.com/broist/check_agent/internal/lightsail"
 	"github.com/broist/check_agent/internal/model"
+	"github.com/broist/check_agent/internal/s3backup"
 	"github.com/broist/check_agent/internal/storage"
 	"github.com/broist/check_agent/web"
 	"golang.org/x/crypto/bcrypt"
@@ -55,6 +56,7 @@ type Server struct {
 	contacts     contactTracker
 	lightsail    *lightsail.Inventory
 	costs        costService
+	backups      *s3backup.Inventory
 }
 
 type dashboardData struct {
@@ -135,6 +137,12 @@ func New(cfg config.Server, store *storage.Store, mailer AlertSender, logger *sl
 			Credentials: lightsail.Credentials{AccessKeyID: cfg.Lightsail.AccessKeyID,
 				SecretAccessKey: cfg.Lightsail.SecretAccessKey, SessionToken: cfg.Lightsail.SessionToken},
 		}),
+	}
+	if cfg.Backups.Enabled {
+		result.backups = s3backup.NewInventory(&s3backup.Client{Region: cfg.Lightsail.Region,
+			Credentials: lightsail.Credentials{AccessKeyID: cfg.Lightsail.AccessKeyID,
+				SecretAccessKey: cfg.Lightsail.SecretAccessKey, SessionToken: cfg.Lightsail.SessionToken}},
+			cfg.Backups.BucketPrefix)
 	}
 	result.costs.api = awscost.Client{Credentials: lightsail.Credentials{AccessKeyID: cfg.Lightsail.AccessKeyID,
 		SecretAccessKey: cfg.Lightsail.SecretAccessKey, SessionToken: cfg.Lightsail.SessionToken}}
@@ -228,6 +236,8 @@ func labelRule(value string) string {
 		return "javítható kritikus CVE a konténerképben"
 	case "vulnerability_scan_stale":
 		return "CVE-vizsgálat elavult"
+	case "backup_stale":
+		return "gépen kívüli (S3) mentés elmaradt"
 	case "aws_budget_forecast":
 		return "AWS-költség: várhatóan túllépi a keretet"
 	case "aws_budget_exceeded":
@@ -560,6 +570,7 @@ func (s *Server) ingest(w http.ResponseWriter, r *http.Request) {
 func (s *Server) Run(ctx context.Context) {
 	go s.runLightsail(ctx)
 	go s.runCosts(ctx)
+	go s.runBackups(ctx)
 	offlineTicker := time.NewTicker(15 * time.Second)
 	retryTicker := time.NewTicker(time.Minute)
 	defer offlineTicker.Stop()

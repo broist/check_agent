@@ -187,6 +187,52 @@ The same IAM user needs a **second statement** without the region condition
 Cost Explorer must have been opened once in the console (Billing → Cost
 Explorer); after the first enablement it takes about 24 hours to have data.
 
+## Off-site backups (S3)
+
+With the same AWS keys the server lists every bucket named
+`backups.bucket_prefix*` (default `acusoft-mentes-`) once an hour
+(`backups.refresh_interval`): size per storage class, the backup series
+(`<kind>/YYYY/MM/DD/<backup_id>/…`, kind `peldany` or `licenckiado`) and the
+newest complete backup (a set is complete once its `manifest.json` is
+uploaded — the backup script uploads it last). The newest manifest of each
+series names the machine (`host`); the series of a machine that has an agent
+appears in its detail panel, and when its newest complete backup is older
+than `backups.max_age` (default 30h) the **critical** `backup_stale` alert
+fires on that machine. Every bucket, watched or not, is listed on the costs
+page. `backups.agents` can map a bucket (or `bucket/kind`) to an agent
+explicitly. A failed S3 listing changes no alert. Requests: one ListBuckets
+plus one ListObjectsV2 page per 1000 objects per bucket and refresh, and one
+GetObject per new backup — a fraction of a cent a month.
+
+Add a **third statement** to the IAM user (S3 is not limited by the
+Lightsail statement's region condition; the buckets may be in any region):
+
+```json
+{
+  "Sid": "MonitorozoBackupInventory",
+  "Effect": "Allow",
+  "Action": ["s3:ListAllMyBuckets"],
+  "Resource": "*"
+},
+{
+  "Sid": "MonitorozoBackupBuckets",
+  "Effect": "Allow",
+  "Action": ["s3:ListBucket", "s3:GetBucketLocation"],
+  "Resource": "arn:aws:s3:::acusoft-mentes-*"
+},
+{
+  "Sid": "MonitorozoBackupManifests",
+  "Effect": "Allow",
+  "Action": ["s3:GetObject"],
+  "Resource": "arn:aws:s3:::acusoft-mentes-*/*/manifest.json"
+}
+```
+
+The manifest holds only the backup metadata (no key material in clear; the
+backup parts themselves are age-encrypted and never read). Without the
+GetObject statement everything works except the automatic machine match —
+use `backups.agents` then.
+
 ## Security
 
 The server stores only Argon2id agent-token hashes. Admin passwords use bcrypt.

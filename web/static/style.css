@@ -364,6 +364,8 @@ input:focus { border-color: var(--violet); }
 .tag.new { background: var(--ok-bg); color: var(--ok-ink); }
 .tag.gone { background: var(--line-2); color: var(--soft); }
 .detail-row.total { font-weight: 700; border-bottom: 0; }
+.detail-row.sub { padding-left: 14px; }
+.detail-row.sub strong { font-weight: 500; }
 .cost-foot { margin: 4px 0 30px; }
 .notice.ok { border-color: var(--ok-line); background: var(--ok-bg); color: var(--ok-ink); }
 @media (max-width: 760px) {
