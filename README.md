@@ -112,6 +112,47 @@ The optional Compose `agent` profile reads host telemetry through explicit
 read-only `/proc`, `/sys` and root mounts; native systemd remains the preferred
 least-privilege production agent deployment.
 
+### Updates through the licence issuer (`monitorozo-frissito`)
+
+Production hosts are updated only through the licence issuer
+(https://licenc.acuwall.hu → **Monitorozó**), the same way the AcuSoft
+instances are, and no source tree is kept on them. Every release publishes,
+next to the binaries, `monitorozo-frissito` (the host-side updater) and
+`monitorozo-update.sh` (a copy of `scripts/update.sh`), all listed in
+`SHA256SUMS`.
+
+1. Release: add a `CHANGELOG.md` section, then `git tag vX.Y.Z && git push
+   origin vX.Y.Z`. The release workflow builds and publishes the GitHub
+   release. The issuer fetches it hourly, or straight away with **Kiadások
+   lekérése**, and stores the SHA-256 of every file.
+2. One-time setup per host (already-installed binaries are detected):
+
+   ```sh
+   curl -fsSLo /tmp/monitorozo-frissito https://github.com/broist/check_agent/releases/download/vX.Y.Z/monitorozo-frissito
+   sha256sum /tmp/monitorozo-frissito   # compare with SHA256SUMS of the release
+   sudo bash /tmp/monitorozo-frissito install --issuer https://licenc.acuwall.hu
+   ```
+
+   This generates a host id and secret (`/etc/monitorozo/frissito.env`, mode
+   0600), installs `/usr/local/sbin/monitorozo-frissito` and the
+   `monitorozo-frissito.timer` (every 5 minutes). It then checks in. The host
+   appears on the issuer as *jóváhagyásra vár* (awaiting approval); approve it
+   there.
+3. Updating: on the Monitorozó page pick the target version, with an optional
+   time window. Within 5 minutes the host:
+   - downloads the binaries for its components from the GitHub release;
+   - verifies them against the hashes from the issuer;
+   - runs the release's `update.sh`, which makes a backup, swaps the binaries,
+     checks readiness and rolls back on failure;
+   - replaces itself with the new updater and prunes old release backups,
+     keeping the last two;
+   - deletes the downloaded files and reports the result.
+
+   A failed target is retried after 60 minutes.
+
+`sudo monitorozo-frissito status` shows the host id, versions, the last plan and
+the last result.
+
 ## AWS Lightsail inventory
 
 The detail panel can show each machine's Lightsail instance: plan (bundle),

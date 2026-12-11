@@ -28,6 +28,11 @@ release:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/monitorozo-server-linux-amd64 ./cmd/server
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/monitorozo-agent-linux-arm64 ./cmd/agent
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o dist/monitorozo-server-linux-arm64 ./cmd/server
+	# The licence-issuer updater (monitorozo-frissito) and the update procedure
+	# it runs ship with every release, so hosts never need the source tree.
+	sed 's/@VERSION@/$(VERSION:v%=%)/' scripts/frissito.sh > dist/monitorozo-frissito
+	chmod 0755 dist/monitorozo-frissito
+	install -m 0755 scripts/update.sh dist/monitorozo-update.sh
 
 clean:
 	rm -rf bin dist
