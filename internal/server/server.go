@@ -45,6 +45,7 @@ type Server struct {
 	logger       *slog.Logger
 	sessions     *auth.Sessions
 	loginLimiter *auth.Limiter
+	mfaLimiter   *auth.Limiter
 	apiLimiter   *auth.Limiter
 	templates    *template.Template
 	trustedProxy *net.IPNet
@@ -126,6 +127,7 @@ func New(cfg config.Server, store *storage.Store, mailer AlertSender, logger *sl
 		sessions: auth.NewSessions(cfg.SessionSecret, cfg.SessionIdleTimeout,
 			cfg.SessionMaxLifetime, cfg.SecureCookies),
 		loginLimiter: auth.NewLimiter(5, 15*time.Minute),
+		mfaLimiter:   auth.NewLimiter(10, 15*time.Minute),
 		apiLimiter:   auth.NewLimiter(120, time.Minute),
 		templates:    templates,
 		events:       newBroker(),
@@ -291,6 +293,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /readyz", s.ready)
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.login)
+	mux.HandleFunc("GET /login/mfa", s.mfaPage)
+	mux.HandleFunc("POST /login/mfa", s.mfaVerify)
+	mux.HandleFunc("GET /login/mfa/qr.png", s.mfaQR)
 	mux.HandleFunc("POST /logout", s.requireAuth(s.logout))
 	mux.HandleFunc("POST /api/v1/reports", s.ingest)
 	mux.HandleFunc("GET /api/v1/history", s.requireAuth(s.history))
@@ -325,7 +330,7 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.sessions.Get(r); ok {
+	if session, ok := s.sessions.Get(r); ok && !session.MFAPending {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
@@ -354,13 +359,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		s.render(w, "login", struct{ Error string }{Error: "Hibás jelszó"})
 		return
 	}
-	if _, err := s.sessions.Create(w); err != nil {
+	// The password opens only the second step (authenticator code or its setup).
+	if _, err := s.sessions.CreatePending(w); err != nil {
 		s.logger.Error("session creation failed", "error", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	s.loginLimiter.Reset(ip)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/login/mfa", http.StatusSeeOther)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -665,7 +670,7 @@ func (s *Server) processNotifications(ctx context.Context) {
 
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := s.sessions.Get(r); !ok {
+		if session, ok := s.sessions.Get(r); !ok || session.MFAPending {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}

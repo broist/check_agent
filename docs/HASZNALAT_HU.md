@@ -11,6 +11,29 @@ https://monitor.acuwall.hu/
 Az admin jelszó az, amelyből a telepítéskor a `monitorozo-server hash-password`
 paranccsal készült a hash.
 
+### Kétlépcsős azonosítás (kötelező, 1.7.0 óta)
+
+A jelszó után mindig egy hitelesítő alkalmazás (Google Authenticator, Microsoft
+Authenticator, 1Password stb.) 6 jegyű kódja is kell; csak jelszóval a
+felület nem érhető el.
+
+- **Első belépéskor** a jelszó után a „Hitelesítő beállítása” oldal jön: olvasd be
+  a QR-kódot (vagy add meg kézzel a kulcsot), és írd be az első kódot. Ezzel kész.
+- Egy kód csak egyszer használható; 5 hibás kód után újra a jelszó kell.
+- **Elveszett/új telefon:** a monitorgépen (a szolgáltatás felhasználójával és
+  környezetével, hogy az adatbázis jogai ne változzanak):
+
+  ```bash
+  sudo systemd-run --uid=monitorozo-server -p EnvironmentFile=/etc/monitorozo/server.env \
+    --wait --pipe /usr/local/bin/monitorozo-server -config /etc/monitorozo/server.yaml reset-mfa
+  ```
+
+  Utána a következő belépéskor újra beállítható. Amíg nincs beállítva, aki tudja
+  a jelszót, az állítja be — ezért a visszaállítás után azonnal lépj be.
+- A titkos kulcs titkosítva van az adatbázisban, a `session_secret`-ből képzett
+  kulccsal. Ha a `session_secret` megváltozik, a kulcs olvashatatlan lesz: a
+  belépés ezt kiírja, és a fenti `reset-mfa` kell.
+
 ## Főoldal
 
 A dashboard a beérkező agent jelentésekből mutatja a szerver állapotát.

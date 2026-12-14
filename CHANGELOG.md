@@ -5,6 +5,13 @@ leírása. A kiadási folyamat (.github/workflows/release.yml) az adott verzió
 szakaszát teszi a GitHub-kiadás leírásába; a licenckiadó Monitorozó oldala
 onnan mutatja. Formátum: `## X.Y.Z — ÉÉÉÉ-HH-NN`, alatta `- ` kezdetű sorok.
 
+## 1.7.0 — 2026-12-14
+
+- Biztonság: kötelező kétlépcsős azonosítás a felületen. A jelszó után egy hitelesítő alkalmazás (TOTP) 6 jegyű kódja is kell; csak jelszóval semmi nem érhető el.
+- Az első belépéskor a jelszó után QR-kóddal be kell állítani a hitelesítő alkalmazást. A kulcs titkosítva kerül az adatbázisba.
+- Egy kód csak egyszer használható, 5 hibás kód után újra a jelszó kell. Sikeres belépéskor új munkamenet-azonosító készül.
+- Elveszett telefonhoz új parancs: `monitorozo-server reset-mfa` (a gépen). Leírás: docs/HASZNALAT_HU.md.
+
 ## 1.6.1 — 2026-12-11
 
 - Biztonsági frissítés: a programok Go 1.27.5-tel készülnek (a Go 1.27.4 HTTP/2-kezelésének javított hibái). A v1.6.0 emiatt nem jelent meg, a tartalma ebben a kiadásban van.

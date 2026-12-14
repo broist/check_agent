@@ -386,3 +386,8 @@ input:focus { border-color: var(--violet); }
 .cost-table th[scope=row] { position: sticky; left: 0; z-index: 1; background: var(--paper); }
 .cost-table thead th:first-child { position: sticky; left: 0; z-index: 2; background: var(--paper); }
 @media (max-width: 760px) { .cost-table th[scope=row] { min-width: 132px; max-width: 150px; } }
+.mfa-qr { display: block; width: 200px; height: 200px; margin: 18px auto 10px; padding: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; image-rendering: pixelated; }
+.mfa-key-label { margin-top: 6px; text-align: center; }
+.mfa-key { text-align: center; margin-top: 6px; }
+.mfa-key code { font-size: 14px; letter-spacing: .06em; overflow-wrap: anywhere; user-select: all; }
+.mfa-back { margin-top: 14px; text-align: center; }

@@ -114,18 +114,9 @@ func TestIngestEndToEndAndReplayProtection(t *testing.T) {
 	if response := send(rotatedToken); response.Code != http.StatusConflict {
 		t.Fatalf("replay returned %d, want 409", response.Code)
 	}
-	form := url.Values{"password": {"a-long-test-password"}}
-	loginRequest := httptest.NewRequest(http.MethodPost, "/login", bytes.NewBufferString(form.Encode()))
-	loginRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	loginResponse := httptest.NewRecorder()
-	app.Handler().ServeHTTP(loginResponse, loginRequest)
-	if loginResponse.Code != http.StatusSeeOther {
-		t.Fatalf("login returned %d", loginResponse.Code)
-	}
 	historyRequest := httptest.NewRequest(http.MethodGet, "/api/v1/history?agent_id=test-01&range=24h", nil)
-	for _, cookie := range loginResponse.Result().Cookies() {
-		historyRequest.AddCookie(cookie)
-	}
+	authCookie := fullLogin(t, app, "a-long-test-password")
+	historyRequest.AddCookie(authCookie)
 	historyResponse := httptest.NewRecorder()
 	app.Handler().ServeHTTP(historyResponse, historyRequest)
 	if historyResponse.Code != http.StatusOK {
@@ -145,9 +136,7 @@ func TestIngestEndToEndAndReplayProtection(t *testing.T) {
 		bytes.NewBufferString(ackForm.Encode()))
 	ackRequest.SetPathValue("id", fmt.Sprintf("%d", alerts[0].ID))
 	ackRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	for _, cookie := range loginResponse.Result().Cookies() {
-		ackRequest.AddCookie(cookie)
-	}
+	ackRequest.AddCookie(authCookie)
 	ackResponse := httptest.NewRecorder()
 	app.Handler().ServeHTTP(ackResponse, ackRequest)
 	if ackResponse.Code != http.StatusSeeOther {

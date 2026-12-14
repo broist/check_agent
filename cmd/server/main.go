@@ -40,7 +40,7 @@ func run() int {
 		return 0
 	}
 	if flag.NArg() > 0 {
-		runUtility(flag.Args())
+		runUtility(flag.Args(), *configPath)
 		return 0
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -147,7 +147,7 @@ func runMaintenance(ctx context.Context, store *storage.Store, cfg config.Server
 	}
 }
 
-func runUtility(args []string) {
+func runUtility(args []string, configPath string) {
 	switch args[0] {
 	case "hash-token":
 		if len(args) != 2 {
@@ -173,6 +173,28 @@ func runUtility(args []string) {
 			fatalUsage(err.Error())
 		}
 		fmt.Println(base64.RawURLEncoding.EncodeToString(value))
+	case "reset-mfa":
+		// Lost authenticator: delete the enrollment; the next login sets up a new one.
+		cfg, err := config.LoadServer(configPath)
+		if err != nil {
+			fatalUsage(err.Error())
+		}
+		store, err := storage.Open(cfg.DatabasePath)
+		if err != nil {
+			fatalUsage(err.Error())
+		}
+		defer store.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		removed, err := store.ResetAdminMFA(ctx)
+		if err != nil {
+			fatalUsage(err.Error())
+		}
+		if removed {
+			fmt.Println("A hitelesítő alkalmazás törölve. A következő belépéskor újat kell beállítani (QR-kód).")
+		} else {
+			fmt.Println("Nem volt beállított hitelesítő alkalmazás.")
+		}
 	case "version":
 		fmt.Printf("monitorozo-server %s commit=%s built=%s\n",
 			version.Version, version.Commit, version.BuildTime)
