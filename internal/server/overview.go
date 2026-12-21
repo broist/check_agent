@@ -49,12 +49,15 @@ var shortRules = map[string]string{
 	"docker_stopped":           "Leállt egy konténer",
 	"docker_unhealthy":         "Hibás egy konténer",
 	"backup_stale":             "Elmaradt az S3-mentés",
+	"app_health":               "Az AcuSoft hibát jelez",
+	"app_health_unreachable":   "Nem érhető el az AcuSoft állapotjelentése",
 }
 
 // Firing alerts of these rules mean the machine itself has a fault.
 var faultRules = map[string]bool{
 	"agent_offline": true, "disk_critical": true, "http_failed": true,
 	"systemd_unavailable": true, "docker_stopped": true, "docker_unhealthy": true,
+	"app_health_unreachable": true,
 }
 
 var securityRules = map[string]bool{
@@ -441,7 +444,7 @@ func (s *Server) decorate(view *serverView, label storage.AgentLabel, active []s
 			Target: shortURL(target), Since: clock(alert.StartedAt, now), Action: description.Action})
 		if alert.State == "firing" {
 			view.Firing++
-			if faultRules[alert.RuleKey] {
+			if faultRules[alert.RuleKey] || (alert.RuleKey == alerts.RuleAppHealth && alert.Severity == "critical") {
 				view.Faults++
 			}
 		}
@@ -489,7 +492,8 @@ func (s *Server) decorate(view *serverView, label storage.AgentLabel, active []s
 		view.ServiceLeaves = append(view.ServiceLeaves, leafView{Class: class, Text: check.Name,
 			Small: "TCP", Title: check.Address})
 	}
-	view.ServicesTotal = len(view.Services) + len(view.TCPChecks)
+	appHealthView(view, now)
+	view.ServicesTotal = len(view.Services) + len(view.TCPChecks) + len(view.Apps)
 	if containers := view.Docker.Containers; len(containers) > 0 {
 		running := 0
 		for _, container := range containers {

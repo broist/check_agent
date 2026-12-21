@@ -25,10 +25,13 @@ type Store struct {
 }
 
 type Alert struct {
-	// Hostname, DisplayName and Target are display context, not stored columns.
+	// Hostname, DisplayName, Target, Detail and Application are display
+	// context from the latest report, not stored columns.
 	Hostname          string
 	DisplayName       string
 	Target            string
+	Detail            string
+	Application       string
 	ID                int64
 	AgentID           string
 	RuleKey           string

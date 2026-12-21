@@ -315,7 +315,11 @@ func (s *Server) costsPage(w http.ResponseWriter, r *http.Request) {
 	session, _ := s.sessions.Get(r)
 	ctx, cancel := contextWithTimeout(r, 5*time.Second)
 	defer cancel()
-	view, err := s.costsView(ctx, time.Now(), r.URL.Query().Get("honap"))
+	now := time.Now()
+	if s.costsNow != nil {
+		now = s.costsNow()
+	}
+	view, err := s.costsView(ctx, now, r.URL.Query().Get("honap"))
 	if err != nil {
 		s.logger.Error("build costs view failed", "error", err)
 		http.Error(w, "A költségadatok nem tölthetők be.", http.StatusInternalServerError)

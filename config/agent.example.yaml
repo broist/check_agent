@@ -42,3 +42,15 @@ packages:
 # Leave the path empty to disable. The agent needs no Docker socket access.
 vulnerability_report:
   path: /var/lib/monitorozo-cvescan/summary.json
+# Application health endpoints (AcuSoft GET /api/monitor/health). Polled on
+# their own interval in the background; every report carries the latest
+# result. The bearer token is NEVER put here: it is read from the environment
+# variable named by token_env (default MONITOROZO_APP_HEALTH_TOKEN), e.g. a
+# line MONITOROZO_APP_HEALTH_TOKEN=... in /etc/monitorozo/agent.env (0640).
+# HTTPS is required; redirects are followed only to the same host.
+#app_health:
+#  - name: acusoft
+#    url: https://cloud.example.com/api/monitor/health
+#    token_env: MONITOROZO_APP_HEALTH_TOKEN
+#    interval: 60s   # 15s-1h
+#    timeout: 10s    # max 30s, shorter than interval

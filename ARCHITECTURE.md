@@ -56,6 +56,12 @@ dials. URL userinfo is rejected and query strings are removed from telemetry
 and error messages. A missing Docker socket is reported as an unavailable
 integration rather than failing base metric collection.
 
+Application health endpoints (`app_health`, e.g. AcuSoft `/api/monitor/health`)
+are polled by a background poller on their own interval with a bearer token
+read from the environment, TLS verification, a 256 KiB body limit, same-host
+redirects only and strict response validation; reports carry the latest
+cached result with its `checked_at`.
+
 Reports are atomically committed as mode-0600 JSON files to a fixed-capacity
 on-disk FIFO before delivery. Files and the containing directory are synced on
 Linux; successful or permanently invalid reports are removed only after a
@@ -100,13 +106,19 @@ and per-IP login throttling. Security headers are applied globally.
 
 The rule engine evaluates CPU and memory duration thresholds, per-mount disk
 warning/critical thresholds, agent-offline state, selected systemd services,
-Docker state/health, three consecutive HTTP failures, and TLS lifetime. Rules move through
+Docker state/health, three consecutive HTTP failures, and TLS lifetime.
+Application health check entries (`app_health`) and endpoint failures
+(`app_health_unreachable`) are evaluated once per agent poll (deduplicated by
+`checked_at`) and fire after `app_health_failure_count` consecutive non-ok
+polls. Rules move through
 `pending`, `firing` and `resolved`; every transition is audited. Notifications
 are stored before delivery, retried by one bounded background worker and
 deduplicated with a configurable cooldown. Firing and recovery e-mails contain
 the resource, measured value, threshold, start time and outage duration.
 Operators can acknowledge active alerts through a CSRF-protected dashboard
-action. SMTP can be disabled for local development.
+action. SMTP can be disabled for local development. Telegram is an optional
+second channel: a background worker sends the same transitions (bot token
+sealed at rest with a `session_secret`-derived AES-GCM key); its failures never block email delivery or alert evaluation.
 
 ## Configuration and secrets
 

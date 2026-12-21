@@ -116,6 +116,7 @@ func TestCostsPageShowsAllServicesInUSDAndHUF(t *testing.T) {
 		t.Fatal("empty state missing before the first refresh")
 	}
 	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	app.costsNow = func() time.Time { return now.Add(2 * time.Hour) }
 	calls, err := app.refreshCosts(context.Background(), now, false)
 	if err != nil {
 		t.Fatal(err)

@@ -5,6 +5,16 @@ leírása. A kiadási folyamat (.github/workflows/release.yml) az adott verzió
 szakaszát teszi a GitHub-kiadás leírásába; a licenckiadó Monitorozó oldala
 onnan mutatja. Formátum: `## X.Y.Z — ÉÉÉÉ-HH-NN`, alatta `- ` kezdetű sorok.
 
+## 1.8.0 — 2026-12-21
+
+- Új: az AcuSoft állapotjelentésének figyelése. Az agent percenként lekérdezi az alkalmazás `/api/monitor/health` végpontját (tokennel), és a gép részletező paneljén megjelenik minden ellenőrzés (adatbázis, háttérsor, ütemező, hibák stb.) színnel és üzenettel, az alkalmazás verziójával.
+- Minden ellenőrzés külön riasztás: figyelmeztetés vagy kritikus, ahogy az alkalmazás jelzi, helyreálláskor értesítéssel. Egyetlen kiugrás nem riaszt: két egymást követő hibás lekérdezés kell (`app_health_failure_count`).
+- Külön kritikus riasztás, ha az állapotjelentés nem érhető el (hálózati hiba, érvénytelen token, hiányzó beállítás az alkalmazásban, hibás válasz), az okkal együtt.
+- A token csak a gép `agent.env` fájljában van (`MONITOROZO_APP_HEALTH_TOKEN`), sem a beállítófájlba, sem az adatbázisba, sem a naplóba nem kerül. Beállítás: `app_health` az `agent.yaml`-ban (README).
+- Új: Telegram-értesítés az email mellett. Az Értesítések oldalon megadható a bot tokenje és a chat ID; a „Chat ID keresése” gomb listázza, ki írt mostanában a botnak, a „Próbaüzenet küldése” gomb kipróbálja. A figyelmeztetések és a helyreállások ugyanúgy kapcsolhatók, mint az emailnél.
+- A bot tokenje titkosítva kerül az adatbázisba, a felület soha nem mutatja meg. Ha a Telegram nem érhető el, az email ettől függetlenül kimegy.
+- Frissítésnél előbb a szervert kell frissíteni, utána az agenteket.
+
 ## 1.7.0 — 2026-12-14
 
 - Biztonság: kötelező kétlépcsős azonosítás a felületen. A jelszó után egy hitelesítő alkalmazás (TOTP) 6 jegyű kódja is kell; csak jelszóval semmi nem érhető el.

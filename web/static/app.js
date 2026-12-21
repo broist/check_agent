@@ -376,6 +376,54 @@ document.querySelector("#notification-form").addEventListener("submit", async ev
   finally { form.querySelectorAll("button").forEach(button => { button.disabled = false; }); }
 });
 
+// Telegram settings: save, chat ID lookup (getUpdates) and test message.
+// Chat titles come from Telegram users, so they are set as text only.
+const telegramForm = document.querySelector("#telegram-form");
+if (telegramForm) telegramForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const result = document.querySelector("#telegram-result");
+  const list = document.querySelector("#telegram-chats");
+  const tokenInput = form.querySelector("[name=bot_token]");
+  const body = new URLSearchParams(new FormData(form));
+  const url = event.submitter?.getAttribute("formaction") || form.action;
+  const kind = url.endsWith("/chats") ? "chats" : url.endsWith("/test") ? "test" : "save";
+  form.querySelectorAll("button").forEach(button => { button.disabled = true; });
+  result.className = "";
+  result.textContent = {chats: "Beszélgetések keresése…", test: "Próbaüzenet küldése…", save: "Mentés…"}[kind];
+  try {
+    const response = await request(url, {method: "POST", body});
+    const data = await response.json();
+    result.textContent = data.message;
+    if (kind === "chats") {
+      list.replaceChildren();
+      (data.chats || []).forEach(chat => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn";
+        button.textContent = `${chat.title || "névtelen"} · ${chat.type} · ${chat.id}`;
+        button.addEventListener("click", () => {
+          form.querySelector("[name=chat_id]").value = String(chat.id);
+          result.className = "";
+          result.textContent = `Kiválasztva: ${chat.title || chat.id}. Küldj próbaüzenetet, majd mentsd el a beállításokat.`;
+        });
+        item.append(button);
+        list.append(item);
+      });
+      list.hidden = list.childElementCount === 0;
+    }
+    if (kind === "save") {
+      tokenInput.value = "";
+      const state = document.querySelector("#telegram-token-state");
+      if (state) state.hidden = !data.token_set;
+      const clear = form.querySelector("[name=clear_token]");
+      if (clear) clear.checked = false;
+    }
+  } catch (error) { result.className = "error"; result.textContent = error.message || "A kérés sikertelen."; }
+  finally { form.querySelectorAll("button").forEach(button => { button.disabled = false; }); }
+});
+
 let resizeFrame = 0;
 window.addEventListener("resize", () => {
   cancelAnimationFrame(resizeFrame);

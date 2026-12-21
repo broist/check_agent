@@ -52,6 +52,7 @@ type serverView struct {
 	FixableCritical               int
 	AWS                           *awsView
 	Backups                       *backupView
+	Apps                          []appView
 }
 
 type imageView struct {
@@ -115,6 +116,9 @@ func (s *Server) dashboardView(ctx context.Context, reports []model.Report, acti
 	var err error
 	data.Preferences, err = s.notificationPreferences(ctx)
 	if err != nil {
+		return data, err
+	}
+	if data.Telegram, err = s.telegramView(ctx); err != nil {
 		return data, err
 	}
 	lastSeen, err := s.store.AgentLastSeen(ctx)

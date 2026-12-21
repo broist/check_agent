@@ -22,6 +22,9 @@ func WithReport(a storage.Alert, report model.Report) storage.Alert {
 			}
 		}
 	}
+	if a.RuleKey == RuleAppHealth || a.RuleKey == RuleAppHealthUnreachable {
+		a = appHealthContext(a, report)
+	}
 	return a
 }
 
@@ -70,9 +73,34 @@ func Describe(a storage.Alert) Description {
 		return Description{"Az AWS-költség várhatóan túllépi a havi keretet", fmt.Sprintf("Időszak: %s · várható hó végi összeg: %.2f USD · keret: %.2f USD", a.Target, a.Value, a.Threshold), "Nézd meg a monitorozó Költségek lapját: melyik szolgáltatás költsége nőtt (új gép, nagyobb csomag, pillanatképek, túllépett forgalom). A felesleges erőforrást állítsd le vagy töröld az AWS-konzolban."}
 	case "aws_budget_exceeded":
 		return Description{"Az AWS-költség elérte a havi keretet", fmt.Sprintf("Időszak: %s · eddigi költség: %.2f USD · keret: %.2f USD", a.Target, a.Value, a.Threshold), "Nézd meg a monitorozó Költségek lapját, és az AWS-konzolban (Billing → Bills) a részletes számlát. Ellenőrizd, nincs-e elfelejtett vagy váratlanul futó erőforrás."}
+	case RuleAppHealth:
+		measurement := "Ellenőrzés: " + a.Target
+		if a.Target != a.Resource {
+			measurement += " (" + a.Resource + ")"
+		}
+		if a.Detail != "" {
+			measurement += " · " + a.Detail
+		}
+		return Description{appTitle(a.Application) + " állapotjelentése hibát jelez", measurement, appHealthAction(a.Resource)}
+	case RuleAppHealthUnreachable:
+		measurement := "Végpont: " + a.Target
+		if a.Detail != "" {
+			measurement += " · ok: " + a.Detail
+		}
+		return Description{"Az AcuSoft állapotjelentése nem érhető el", measurement, "Ellenőrizd, hogy az AcuSoft fut-e és elérhető-e a gépről (curl -sS -o /dev/null -w '%{http_code}' a végpontra). HTTP 401 esetén a gép /etc/monitorozo/agent.env fájljában lévő token nem egyezik az alkalmazásban beállítottal; HTTP 404 esetén az alkalmazásban nincs beállítva a figyelési token. Hibás JSON esetén nézd meg az alkalmazás naplóját."}
+	case "test_telegram":
+		return Description{"Tesztértesítés", "Ez a Monitorozó Telegram-értesítésének próbaüzenete.", "Nincs szükség beavatkozásra."}
 	case "test_email":
 		return Description{"Tesztértesítés", "Az SMTP-kiszolgáló elfogadta a tesztüzenetet.", "Nincs szükség beavatkozásra. Ez a Monitorozo email-beállításainak tesztje."}
 	default:
 		return Description{a.RuleKey, fmt.Sprintf("Mért érték: %.2f · küszöb: %.2f", a.Value, a.Threshold), "Ellenőrizd a megjelölt erőforrás állapotát és naplóit a szerveren."}
 	}
+}
+
+// appTitle names the application in alert titles ("AcuSoft" by default).
+func appTitle(app string) string {
+	if app == "" || strings.EqualFold(app, "acusoft") {
+		return "Az AcuSoft"
+	}
+	return "A(z) " + app
 }

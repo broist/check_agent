@@ -97,6 +97,7 @@ it. Secret overrides include:
 - `MONITOROZO_ADMIN_PASSWORD_HASH`
 - `MONITOROZO_SESSION_SECRET`
 - `MONITOROZO_SMTP_PASSWORD`
+- `MONITOROZO_APP_HEALTH_TOKEN` (or the variable named by `app_health[].token_env`)
 
 Never commit populated environment files. Protect them with mode `0640` and a
 service-specific group.
@@ -273,6 +274,66 @@ The manifest holds only the backup metadata (no key material in clear; the
 backup parts themselves are age-encrypted and never read). Without the
 GetObject statement everything works except the automatic machine match —
 use `backups.agents` then.
+
+## Application health (AcuSoft)
+
+The agent can poll token-protected application health endpoints (AcuSoft
+`GET /api/monitor/health`, `Authorization: Bearer <token>`). Configure them in
+`agent.yaml` under `app_health` (see `config/agent.example.yaml`); the token
+comes only from the environment variable named by `token_env` (default
+`MONITOROZO_APP_HEALTH_TOKEN`, e.g. in `/etc/monitorozo/agent.env`), never
+from YAML, the database, logs or alert text.
+
+```yaml
+app_health:
+  - name: acusoft
+    url: https://cloud.example.com/api/monitor/health
+    token_env: MONITOROZO_APP_HEALTH_TOKEN
+    interval: 60s
+    timeout: 10s
+```
+
+Each endpoint is polled on its own `interval` (15s–1h, default 60s) in the
+background and once before the first report; reports carry the latest
+result. Requests use TLS verification, a timeout, a 256 KiB response limit
+and follow redirects only to the same host (never HTTPS→HTTP). The response
+must be one JSON object with `app`, `status` and `checks[]` (`key` matching
+`[a-z0-9_]{1,40}`, `status` `ok|warning|critical`, `message`; `label`,
+`age_seconds`, `version`, `instance`, `generated_at` optional); unknown
+fields are ignored, anything else invalid is an endpoint failure.
+
+Server-side alerts (evaluated once per poll, by its `checked_at`):
+
+- `app_health` per agent and check key (resource `<name>/<key>`), severity
+  `warning`/`critical` from the check status, after
+  `app_health_failure_count` (default 2) consecutive non-ok polls; recovery
+  at the first ok poll. The key set is open-ended; a key that disappears
+  from a successful response resolves its alert.
+- `app_health_unreachable` per endpoint (critical, same debounce): network
+  error, HTTP 401/403 (bad token), 404 (no token configured in the app),
+  other non-200 status, non-JSON or invalid response. While it is open the
+  per-check alerts keep their state.
+
+The latest result (checks with status colour and message, app version,
+report time) is shown in the machine's detail panel. Upgrade the server
+before the agents: an older server rejects reports with `app_health`.
+
+## Telegram alerts
+
+Besides email, alerts can be sent to Telegram (Értesítések page →
+Telegram-értesítések): enabled toggle, bot token (from @BotFather), chat ID,
+and the same warning/recovery switches as email (critical alerts always go).
+The bot token is stored AES-GCM sealed with a key derived from
+`session_secret` (purpose `telegram-bot-token`), never shown again and never
+logged; changing `session_secret` requires entering it again. "Chat ID
+keresése" calls `getUpdates` and lists the chats that recently wrote to the
+bot (it fails while the bot has a webhook); "Próbaüzenet küldése" sends a
+test message without saving. Messages are plain text (severity emoji,
+machine, rule, Europe/Budapest time, dashboard link), sent by a background
+worker with up to three attempts and backoff, honouring `429 retry_after`.
+A Telegram failure never blocks email or the alert engine; errors are
+logged with the token redacted. The server needs outbound HTTPS to
+`api.telegram.org`.
 
 ## Security
 

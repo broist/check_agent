@@ -25,6 +25,7 @@ import (
 	"github.com/broist/check_agent/internal/model"
 	"github.com/broist/check_agent/internal/s3backup"
 	"github.com/broist/check_agent/internal/storage"
+	"github.com/broist/check_agent/internal/telegram"
 	"github.com/broist/check_agent/web"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -58,6 +59,14 @@ type Server struct {
 	lightsail    *lightsail.Inventory
 	costs        costService
 	backups      *s3backup.Inventory
+
+	// costsNow overrides the costs page's clock (tests only; nil = time.Now).
+	costsNow func() time.Time
+
+	telegram      TelegramAPI
+	telegramQueue   chan telegramJob
+	telegramSent    telegramDispatch
+	telegramLimiter *auth.Limiter
 }
 
 type dashboardData struct {
@@ -65,6 +74,7 @@ type dashboardData struct {
 	Reports       []serverView
 	Alerts        []storage.Alert
 	Preferences   storage.NotificationPreferences
+	Telegram      telegramView
 	SMTPReady     bool
 	SMTPAddress   string
 	OnlineCount   int
@@ -126,14 +136,17 @@ func New(cfg config.Server, store *storage.Store, mailer AlertSender, logger *sl
 		cfg: cfg, store: store, mailer: mailer, logger: logger,
 		sessions: auth.NewSessions(cfg.SessionSecret, cfg.SessionIdleTimeout,
 			cfg.SessionMaxLifetime, cfg.SecureCookies),
-		loginLimiter: auth.NewLimiter(5, 15*time.Minute),
-		mfaLimiter:   auth.NewLimiter(10, 15*time.Minute),
-		apiLimiter:   auth.NewLimiter(120, time.Minute),
-		templates:    templates,
-		events:       newBroker(),
-		alerts:       alerts.New(store, cfg),
-		notifyWake:   make(chan struct{}, 1),
-		emailLimiter: auth.NewLimiter(3, time.Minute),
+		loginLimiter:    auth.NewLimiter(5, 15*time.Minute),
+		mfaLimiter:      auth.NewLimiter(10, 15*time.Minute),
+		apiLimiter:      auth.NewLimiter(120, time.Minute),
+		templates:       templates,
+		events:          newBroker(),
+		alerts:          alerts.New(store, cfg),
+		notifyWake:      make(chan struct{}, 1),
+		emailLimiter:    auth.NewLimiter(3, time.Minute),
+		telegram:        &telegram.Client{},
+		telegramQueue:   make(chan telegramJob, telegramQueueSize),
+		telegramLimiter: auth.NewLimiter(5, time.Minute),
 		lightsail: lightsail.NewInventory(&lightsail.Client{
 			Region: cfg.Lightsail.Region,
 			Credentials: lightsail.Credentials{AccessKeyID: cfg.Lightsail.AccessKeyID,
@@ -240,6 +253,10 @@ func labelRule(value string) string {
 		return "CVE-vizsgálat elavult"
 	case "backup_stale":
 		return "gépen kívüli (S3) mentés elmaradt"
+	case "app_health":
+		return "AcuSoft-állapotjelentés: hiba"
+	case "app_health_unreachable":
+		return "AcuSoft-állapotjelentés nem érhető el"
 	case "aws_budget_forecast":
 		return "AWS-költség: várhatóan túllépi a keretet"
 	case "aws_budget_exceeded":
@@ -303,6 +320,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/dashboard", s.requireAuth(s.dashboard))
 	mux.HandleFunc("POST /api/v1/notifications", s.requireAuth(s.saveNotifications))
 	mux.HandleFunc("POST /api/v1/notifications/test", s.requireAuth(s.testNotification))
+	mux.HandleFunc("POST /api/v1/notifications/telegram", s.requireAuth(s.saveTelegram))
+	mux.HandleFunc("POST /api/v1/notifications/telegram/chats", s.requireAuth(s.telegramChats))
+	mux.HandleFunc("POST /api/v1/notifications/telegram/test", s.requireAuth(s.testTelegram))
 	mux.HandleFunc("POST /api/v1/alerts/{id}/ack", s.requireAuth(s.acknowledgeAlert))
 	mux.HandleFunc("POST /api/v1/agents/{id}/label", s.requireAuth(s.saveAgentLabel))
 	mux.HandleFunc("GET /koltsegek", s.requireAuth(s.costsPage))
@@ -576,6 +596,7 @@ func (s *Server) Run(ctx context.Context) {
 	go s.runLightsail(ctx)
 	go s.runCosts(ctx)
 	go s.runBackups(ctx)
+	go s.runTelegram(ctx)
 	offlineTicker := time.NewTicker(15 * time.Second)
 	retryTicker := time.NewTicker(time.Minute)
 	defer offlineTicker.Stop()
@@ -617,7 +638,14 @@ func (s *Server) processNotifications(ctx context.Context) {
 	}
 	var reports []model.Report
 	var labels map[string]storage.AgentLabel
-	if len(pending) > 0 && prefs.Enabled && s.cfg.SMTP.Enabled {
+	emailOn := prefs.Enabled && s.cfg.SMTP.Enabled
+	var telegramSettings storage.TelegramSettings
+	var telegramToken string
+	telegramOn := false
+	if len(pending) > 0 {
+		telegramSettings, telegramToken, telegramOn = s.telegramTarget(operationCtx)
+	}
+	if len(pending) > 0 && (emailOn || telegramOn) {
 		reports, err = s.store.LatestReports(operationCtx)
 		if err != nil {
 			s.logger.Error("load notification context failed", "error", err)
@@ -640,7 +668,10 @@ func (s *Server) processNotifications(ctx context.Context) {
 			}
 		}
 		alert.DisplayName = labels[alert.AgentID].DisplayName
-		if !s.cfg.SMTP.Enabled || !prefs.Enabled || (alert.Severity == "warning" && !prefs.Warnings) || (alert.State == "resolved" && !prefs.Recovery) {
+		wantEmail := emailOn && !(alert.Severity == "warning" && !prefs.Warnings) && !(alert.State == "resolved" && !prefs.Recovery)
+		wantTelegram := telegramOn && !(alert.Severity == "warning" && !telegramSettings.Warnings) &&
+			!(alert.State == "resolved" && !telegramSettings.Recovery)
+		if !wantEmail && !wantTelegram {
 			if err := s.store.MarkAlertDelivery(operationCtx, alert, "suppressed", time.Now()); err != nil {
 				s.logger.Error("suppress notification failed", "error", err)
 			}
@@ -658,13 +689,21 @@ func (s *Server) processNotifications(ctx context.Context) {
 			}
 			continue
 		}
-		if err := s.mailer.SendTo(alert, s.cfg.PublicURL, prefs.Recipient); err != nil {
-			s.logger.Error("alert email failed", "error", err, "agent_id", alert.AgentID)
-			continue
+		// Telegram is queued for a background worker and never blocks or
+		// fails the email delivery; an email retry does not resend it.
+		if wantTelegram {
+			s.queueTelegram(alert, telegramToken, telegramSettings.ChatID)
+		}
+		if wantEmail {
+			if err := s.mailer.SendTo(alert, s.cfg.PublicURL, prefs.Recipient); err != nil {
+				s.logger.Error("alert email failed", "error", err, "agent_id", alert.AgentID)
+				continue
+			}
 		}
 		if err := s.store.MarkAlertDelivery(operationCtx, alert, "sent", time.Now()); err != nil {
 			s.logger.Error("mark alert notification failed", "error", err, "alert_id", alert.ID)
 		}
+		s.telegramSent.forget(telegramKey(alert))
 	}
 }
 

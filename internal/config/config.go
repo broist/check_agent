@@ -39,6 +39,27 @@ type Agent struct {
 	// Packages and VulnerabilityReport feed the dashboard "Biztonság" section.
 	Packages            PackageChecks       `yaml:"packages"`
 	VulnerabilityReport VulnerabilityReport `yaml:"vulnerability_report"`
+	// AppHealth polls application health endpoints (AcuSoft /api/monitor/health).
+	AppHealth []AppHealthCheck `yaml:"app_health"`
+}
+
+const (
+	DefaultAppHealthTokenEnv = "MONITOROZO_APP_HEALTH_TOKEN"
+	DefaultAppHealthInterval = time.Minute
+	DefaultAppHealthTimeout  = 10 * time.Second
+)
+
+// AppHealthCheck is one token-protected application health endpoint. The
+// bearer token is read only from the environment variable named by TokenEnv
+// (agent.env), never from the YAML file.
+type AppHealthCheck struct {
+	Name     string        `yaml:"name"`
+	URL      string        `yaml:"url"`
+	TokenEnv string        `yaml:"token_env"`
+	Interval time.Duration `yaml:"interval"`
+	Timeout  time.Duration `yaml:"timeout"`
+
+	Token string `yaml:"-"`
 }
 
 const (
@@ -97,6 +118,9 @@ type Server struct {
 	AgentOfflineAfter     time.Duration `yaml:"agent_offline_after"`
 	AlertCooldown         time.Duration `yaml:"alert_cooldown"`
 	HTTPFailureCount      int           `yaml:"http_failure_count"`
+	// Consecutive non-ok application health results (fresh polls) before an
+	// app_health / app_health_unreachable alert fires.
+	AppHealthFailureCount int           `yaml:"app_health_failure_count"`
 	TLSWarningDays        float64       `yaml:"tls_warning_days"`
 	TLSCriticalDays       float64       `yaml:"tls_critical_days"`
 	TrustedProxy          string        `yaml:"trusted_proxy"`
@@ -267,7 +291,71 @@ func LoadAgent(path string) (Agent, error) {
 	if err := validateSecurityChecks(&cfg); err != nil {
 		return cfg, err
 	}
+	if err := validateAppHealth(&cfg); err != nil {
+		return cfg, err
+	}
 	return cfg, nil
+}
+
+// validateAppHealth applies defaults, checks the endpoint definitions and
+// loads each token from its environment variable. Errors never contain the
+// token value.
+func validateAppHealth(cfg *Agent) error {
+	if len(cfg.AppHealth) > 8 {
+		return errors.New("at most 8 app_health checks are allowed")
+	}
+	seen := make(map[string]bool)
+	for index := range cfg.AppHealth {
+		check := &cfg.AppHealth[index]
+		if check.TokenEnv == "" {
+			check.TokenEnv = DefaultAppHealthTokenEnv
+		}
+		if check.Interval == 0 {
+			check.Interval = DefaultAppHealthInterval
+		}
+		if check.Timeout == 0 {
+			check.Timeout = DefaultAppHealthTimeout
+		}
+		if !validCheckName(check.Name) {
+			return fmt.Errorf("invalid app_health check name %q", check.Name)
+		}
+		if seen[check.Name] {
+			return fmt.Errorf("duplicate app_health check name %q", check.Name)
+		}
+		seen[check.Name] = true
+		parsed, err := url.ParseRequestURI(check.URL)
+		if err != nil || parsed.Host == "" || parsed.User != nil ||
+			parsed.RawQuery != "" || parsed.Fragment != "" {
+			return fmt.Errorf("app_health %q requires an https URL without credentials, query or fragment", check.Name)
+		}
+		if parsed.Scheme != "https" && !(cfg.InsecureDevHTTP && parsed.Scheme == "http") {
+			return fmt.Errorf("app_health %q must use HTTPS unless insecure_dev_http is explicitly enabled", check.Name)
+		}
+		if check.Interval < 15*time.Second || check.Interval > time.Hour {
+			return fmt.Errorf("app_health %q: interval must be between 15s and 1h", check.Name)
+		}
+		if check.Timeout <= 0 || check.Timeout > 30*time.Second || check.Timeout >= check.Interval {
+			return fmt.Errorf("app_health %q: timeout must be between 1ns and 30s and shorter than the interval", check.Name)
+		}
+		if !validEnvName(check.TokenEnv) {
+			return fmt.Errorf("app_health %q: token_env must be an environment variable name (A-Z, 0-9, _)", check.Name)
+		}
+		check.Token = strings.TrimSpace(os.Getenv(check.TokenEnv))
+		if len(check.Token) < 16 || len(check.Token) > 512 ||
+			strings.IndexFunc(check.Token, func(r rune) bool { return r <= ' ' || r > '~' }) >= 0 {
+			return fmt.Errorf("app_health %q: the %s environment variable must hold the token (16-512 printable ASCII characters)", check.Name, check.TokenEnv)
+		}
+	}
+	return nil
+}
+
+func validEnvName(value string) bool {
+	if value == "" || len(value) > 128 || (value[0] >= '0' && value[0] <= '9') {
+		return false
+	}
+	return strings.IndexFunc(value, func(r rune) bool {
+		return !(r == '_' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
+	}) == -1
 }
 
 func validateSecurityChecks(cfg *Agent) error {
@@ -309,6 +397,7 @@ func LoadServer(path string) (Server, error) {
 		AgentOfflineAfter:       120 * time.Second,
 		AlertCooldown:           30 * time.Minute,
 		HTTPFailureCount:        3,
+		AppHealthFailureCount:   2,
 		TLSWarningDays:          14,
 		TLSCriticalDays:         3,
 		RawRetention:            7 * 24 * time.Hour,
@@ -388,6 +477,9 @@ func LoadServer(path string) (Server, error) {
 	}
 	if cfg.HTTPFailureCount < 1 || cfg.HTTPFailureCount > 100 {
 		return cfg, errors.New("http_failure_count must be between 1 and 100")
+	}
+	if cfg.AppHealthFailureCount < 1 || cfg.AppHealthFailureCount > 20 {
+		return cfg, errors.New("app_health_failure_count must be between 1 and 20")
 	}
 	if cfg.TLSCriticalDays <= 0 || cfg.TLSCriticalDays >= cfg.TLSWarningDays {
 		return cfg, errors.New("TLS day thresholds must be positive and ordered")

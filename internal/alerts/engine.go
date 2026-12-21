@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/broist/check_agent/internal/config"
@@ -14,6 +15,11 @@ import (
 type Engine struct {
 	store *storage.Store
 	cfg   config.Server
+
+	// appSeen holds the CheckedAt of the last evaluated application health
+	// result per agent and endpoint (see appHealthFresh).
+	appMu   sync.Mutex
+	appSeen map[string]time.Time
 }
 
 func New(store *storage.Store, cfg config.Server) *Engine {
@@ -29,7 +35,10 @@ func New(store *storage.Store, cfg config.Server) *Engine {
 	if cfg.VulnerabilityScanMaxAge == 0 {
 		cfg.VulnerabilityScanMaxAge = 48 * time.Hour
 	}
-	return &Engine{store: store, cfg: cfg}
+	if cfg.AppHealthFailureCount == 0 {
+		cfg.AppHealthFailureCount = 2
+	}
+	return &Engine{store: store, cfg: cfg, appSeen: make(map[string]time.Time)}
 }
 
 func (e *Engine) EvaluateReport(ctx context.Context, report model.Report, now time.Time) error {
@@ -125,6 +134,11 @@ func (e *Engine) EvaluateReport(ctx context.Context, report model.Report, now ti
 		}
 	}
 	rules = append(rules, e.securityRules(report, now)...)
+	appRules, err := e.appHealthRules(ctx, report, seen)
+	if err != nil {
+		return fmt.Errorf("evaluate application health: %w", err)
+	}
+	rules = append(rules, appRules...)
 	for _, rule := range rules {
 		seen[ruleKey(rule.RuleKey, rule.Resource)] = true
 		if _, err := e.store.ApplyRule(ctx, rule, now); err != nil {
@@ -169,6 +183,8 @@ func (e *Engine) resolveMissing(
 			resolve = report.Packages == nil
 		case "vulnerability_scan_stale":
 			resolve = report.Vulnerabilities == nil
+		case RuleAppHealth, RuleAppHealthUnreachable:
+			resolve = appHealthResolvable(alert, report)
 		case "vulnerability_critical":
 			// An image whose scan failed keeps its last state; an image that
 			// is no longer running (or a disabled report) resolves.

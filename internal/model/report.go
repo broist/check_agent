@@ -41,6 +41,7 @@ type Report struct {
 	Kernel          string               `json:"kernel"`
 	Packages        *PackageStatus       `json:"packages,omitempty"`
 	Vulnerabilities *VulnerabilityStatus `json:"vulnerabilities,omitempty"`
+	AppHealth       []AppHealthStatus    `json:"app_health,omitempty"`
 }
 
 type Memory struct {
@@ -239,6 +240,19 @@ func (r Report) Validate(now time.Time, maxFutureSkew, maxAge time.Duration) err
 		if _, _, err := net.SplitHostPort(check.Address); err != nil {
 			return errors.New("invalid TCP check address")
 		}
+	}
+	if len(r.AppHealth) > MaxAppHealthChecks {
+		return fmt.Errorf("too many application health results: maximum is %d", MaxAppHealthChecks)
+	}
+	appHealthNames := make(map[string]bool, len(r.AppHealth))
+	for _, status := range r.AppHealth {
+		if err := status.Validate(); err != nil {
+			return err
+		}
+		if appHealthNames[status.Name] {
+			return errors.New("duplicate application health check name")
+		}
+		appHealthNames[status.Name] = true
 	}
 	if r.Packages != nil {
 		if err := r.Packages.Validate(); err != nil {

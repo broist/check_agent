@@ -51,6 +51,7 @@ func main() {
 	}
 	runtimeChecks := checks.New(cfg)
 	security := checks.NewSecurity(cfg)
+	appHealth := checks.NewAppHealth(cfg)
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	spool, err := agent.NewSpool(cfg.SpoolDirectory, cfg.QueueSize)
@@ -77,6 +78,16 @@ func main() {
 		security.Run(ctx)
 	}()
 
+	// Application health endpoints are polled on their own interval too; the
+	// reports carry the latest cached result of each.
+	appHealth.RefreshAll(ctx)
+	var appHealthWait sync.WaitGroup
+	appHealthWait.Add(1)
+	go func() {
+		defer appHealthWait.Done()
+		appHealth.Run(ctx)
+	}()
+
 	ticker := time.NewTicker(cfg.Interval)
 	defer ticker.Stop()
 	logger.Info("agent started", "agent_id", cfg.AgentID, "interval", cfg.Interval)
@@ -91,6 +102,7 @@ func main() {
 			runtimeChecks.Collect(ctx)
 		report.Packages = security.Packages()
 		report.Vulnerabilities = security.Vulnerabilities()
+		report.AppHealth = appHealth.Latest()
 		report.Sequence, err = sequence.Next()
 		if err != nil {
 			logger.Error("sequence update failed", "error", err)
@@ -111,6 +123,7 @@ func main() {
 		case <-ctx.Done():
 			senderWait.Wait()
 			securityWait.Wait()
+			appHealthWait.Wait()
 			logger.Info("agent stopped")
 			return
 		case <-ticker.C:

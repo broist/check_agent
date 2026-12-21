@@ -114,6 +114,13 @@ Tipikus riasztások:
 - CVE-vizsgálat elavult (figyelmeztetés, ha nem készült vizsgálat, vagy a
   legutóbbi régebbi, mint `vulnerability_scan_max_age`, alapból 48 óra)
 
+- az AcuSoft hibát jelez (ellenőrzésenként, pl. adatbázis, háttérsor,
+  ütemező; figyelmeztetés vagy kritikus, ahogy az alkalmazás jelzi; csak két
+  egymást követő hibás lekérdezés után, `app_health_failure_count`)
+- nem érhető el az AcuSoft állapotjelentése (kritikus: hálózati hiba,
+  érvénytelen token – HTTP 401, hiányzó token az alkalmazásban – HTTP 404,
+  vagy hibás válasz; az ok a riasztásban szerepel)
+
 Ha egy `apt-check` futás vagy egy kép vizsgálata sikertelen, a már meglévő
 riasztás változatlanul megmarad (a türelmi idő nem indul újra); a riasztás csak
 akkor oldódik fel magától, ha az adott funkciót kikapcsolod az agentben.
@@ -155,6 +162,27 @@ Az SMTP-jelszó nem kerül a böngészőbe vagy az értesítési beállítások 
 A kikapcsolt vagy kiszűrt értesítéseket a rendszer elnyomottként rögzíti,
 nem sikeresen elküldöttként. A későbbi bekapcsolás nem küldi újra ezeket.
 A valódi küldési hibák a meglévő háttérfolyamatban újrapróbálhatók.
+
+## Telegram-értesítések
+
+Az **Értesítések** fül alján a Telegram-értesítés az emailtől függetlenül
+kapcsolható be. Beállítás:
+
+1. A Telegramban írj a **@BotFather**-nek: `/newbot`, adj nevet a botnak, és
+   másold be a kapott tokent a **Bot token** mezőbe.
+2. Nyisd meg az új botot, és küldj neki bármilyen üzenetet (csoporthoz: add
+   hozzá a botot a csoporthoz, és írj a csoportba).
+3. Kattints a **Chat ID keresése** gombra, és válaszd ki a beszélgetést a
+   listából. (Ha a botnak webhookja van, a keresés nem működik; ilyenkor a
+   chat ID kézzel is beírható.)
+4. **Próbaüzenet küldése**, majd kapcsold be, és **Beállítások mentése**.
+
+A kritikus riasztások mindig mennek; a figyelmeztetések és a helyreállások
+külön kapcsolhatók. A token titkosítva kerül az adatbázisba, a felület csak
+annyit mutat, hogy „Beállítva”; cseréhez írd be az újat, törléshez jelöld be
+„A tárolt token törlése” négyzetet. Ha a szerver `session_secret` értéke
+megváltozik, a tokent újra meg kell adni. Ha a Telegram nem érhető el, a
+szerver háromszor próbálkozik, de az email ettől függetlenül kimegy.
 
 ## Riasztási előzmények
 

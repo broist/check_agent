@@ -15,6 +15,9 @@ disk_critical_threshold: 95
 agent_offline_after: 120s
 alert_cooldown: 30m
 http_failure_count: 3
+# Consecutive non-ok application health polls (agent app_health) before an
+# app_health / app_health_unreachable alert fires (1-20).
+app_health_failure_count: 2
 tls_warning_days: 14
 tls_critical_days: 3
 trusted_proxy: 127.0.0.0/8
