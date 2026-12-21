@@ -5,7 +5,7 @@ leírása. A kiadási folyamat (.github/workflows/release.yml) az adott verzió
 szakaszát teszi a GitHub-kiadás leírásába; a licenckiadó Monitorozó oldala
 onnan mutatja. Formátum: `## X.Y.Z — ÉÉÉÉ-HH-NN`, alatta `- ` kezdetű sorok.
 
-## 1.8.0 — 2026-12-21
+## 1.8.1 — 2026-12-21
 
 - Új: az AcuSoft állapotjelentésének figyelése. Az agent percenként lekérdezi az alkalmazás `/api/monitor/health` végpontját (tokennel), és a gép részletező paneljén megjelenik minden ellenőrzés (adatbázis, háttérsor, ütemező, hibák stb.) színnel és üzenettel, az alkalmazás verziójával.
 - Minden ellenőrzés külön riasztás: figyelmeztetés vagy kritikus, ahogy az alkalmazás jelzi, helyreálláskor értesítéssel. Egyetlen kiugrás nem riaszt: két egymást követő hibás lekérdezés kell (`app_health_failure_count`).

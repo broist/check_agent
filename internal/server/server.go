@@ -63,7 +63,7 @@ type Server struct {
 	// costsNow overrides the costs page's clock (tests only; nil = time.Now).
 	costsNow func() time.Time
 
-	telegram      TelegramAPI
+	telegram        TelegramAPI
 	telegramQueue   chan telegramJob
 	telegramSent    telegramDispatch
 	telegramLimiter *auth.Limiter
